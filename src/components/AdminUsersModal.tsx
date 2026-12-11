@@ -1,6 +1,7 @@
-import { CheckCircle2, Loader2, Shield, UserCheck, UserX, X } from 'lucide-react'
+import { CheckCircle2, Loader2, Shield, Trash2, UserCheck, UserX, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import {
+  adminDeleteUser,
   adminListAllUsers,
   adminUpdateUserAccess,
   type AuthSession,
@@ -41,6 +42,26 @@ export function AdminUsersModal({ isOpen, session, onClose }: AdminUsersModalPro
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao atualizar usuário.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleDeleteUser(user: UserProfile) {
+    if (
+      !window.confirm(
+        `Excluir permanentemente o usuário "${user.fullName || user.email}" (${user.email})? Esta ação não pode ser desfeita.`,
+      )
+    ) {
+      return
+    }
+    setBusyId(user.id)
+    setError('')
+    try {
+      await adminDeleteUser(session, user.id)
+      setUsers((prev) => prev.filter((u) => u.id !== user.id))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao excluir usuário.')
     } finally {
       setBusyId(null)
     }
@@ -116,30 +137,43 @@ export function AdminUsersModal({ isOpen, session, onClose }: AdminUsersModalPro
                       Você
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={busyId === user.id}
-                      onClick={() => handleToggleActive(user)}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                        user.isActive
-                          ? 'bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 dark:text-rose-400'
-                          : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                      }`}
-                    >
-                      {busyId === user.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : user.isActive ? (
-                        <>
-                          <UserX className="h-3.5 w-3.5" />
-                          Bloquear
-                        </>
-                      ) : (
-                        <>
-                          <UserCheck className="h-3.5 w-3.5" />
-                          Aprovar
-                        </>
-                      )}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busyId === user.id}
+                        onClick={() => handleToggleActive(user)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                          user.isActive
+                            ? 'bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 dark:text-amber-400'
+                            : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        }`}
+                      >
+                        {busyId === user.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : user.isActive ? (
+                          <>
+                            <UserX className="h-3.5 w-3.5" />
+                            Bloquear
+                          </>
+                        ) : (
+                          <>
+                            <UserCheck className="h-3.5 w-3.5" />
+                            Aprovar
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={busyId === user.id}
+                        onClick={() => handleDeleteUser(user)}
+                        title="Excluir usuário permanentemente"
+                        aria-label={`Excluir ${user.email}`}
+                        className="rounded-lg bg-rose-500/10 p-1.5 text-rose-600 transition hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-400"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   )}
                 </li>
               )

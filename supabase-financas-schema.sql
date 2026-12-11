@@ -32,3 +32,25 @@ create policy "Usuario aprovado gerencia proprias financas"
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.finance_backups to authenticated;
+
+-- Função segura (SECURITY DEFINER) para Admin excluir usuários completamente
+create or replace function public.admin_delete_user(target_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Apenas administradores podem excluir usuários.';
+  end if;
+
+  if target_user_id = auth.uid() then
+    raise exception 'Você não pode excluir a sua própria conta.';
+  end if;
+
+  delete from auth.users where id = target_user_id;
+end;
+$$;
+
+grant execute on function public.admin_delete_user(uuid) to authenticated;

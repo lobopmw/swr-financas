@@ -69,6 +69,12 @@ async function parseError(resp: Response, fallback: string): Promise<string> {
       ) {
         return 'Tabela finance_backups ainda não criada no Supabase. Execute o SQL supabase-financas-schema.sql no SQL Editor.'
       }
+      if (
+        lower.includes('admin_delete_user') &&
+        (lower.includes('could not find') || lower.includes('does not exist'))
+      ) {
+        return 'Função admin_delete_user ainda não criada no Supabase. Execute o SQL atualizado no SQL Editor.'
+      }
       return raw
     }
   } catch {
@@ -308,6 +314,21 @@ export async function adminUpdateUserAccess(
   )
   if (!resp.ok) {
     throw new Error(await parseError(resp, 'Erro ao atualizar acesso.'))
+  }
+}
+
+export async function adminDeleteUser(
+  session: AuthSession,
+  targetUserId: string,
+): Promise<void> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const resp = await fetch(`${SUPABASE_URL}/rest/v1/rpc/admin_delete_user`, {
+    method: 'POST',
+    headers: baseHeaders(fresh.accessToken),
+    body: JSON.stringify({ target_user_id: targetUserId }),
+  })
+  if (!resp.ok) {
+    throw new Error(await parseError(resp, 'Erro ao excluir usuário.'))
   }
 }
 
