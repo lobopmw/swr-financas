@@ -1,0 +1,16 @@
+{
+  "name": "SWR Finanças",
+  "short_name": "SWR Finanças",
+  "description": "Gestão financeira mensal da família com controle de vencimentos e cartão de crédito",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

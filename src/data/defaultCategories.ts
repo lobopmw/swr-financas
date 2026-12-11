@@ -1,0 +1,103 @@
+import type { Category } from '../types/finance'
+
+export const DEFAULT_CATEGORIES: Category[] = [
+  // Ganhos
+  {
+    id: 'inc-salario',
+    name: 'Salário',
+    type: 'income',
+    color: '#0f766e',
+    icon: 'wallet',
+    active: true,
+  },
+  {
+    id: 'inc-projetos',
+    name: 'Projetos',
+    type: 'income',
+    color: '#0284c7',
+    icon: 'briefcase',
+    active: true,
+  },
+  {
+    id: 'inc-outros',
+    name: 'Outros Ganhos',
+    type: 'income',
+    color: '#10b981',
+    icon: 'sparkles',
+    active: true,
+  },
+
+  // Gastos básicos de família
+  {
+    id: 'exp-cartao',
+    name: 'Cartão de Crédito',
+    type: 'expense',
+    color: '#1d4ed8',
+    icon: 'credit-card',
+    active: true,
+  },
+  {
+    id: 'exp-moradia',
+    name: 'Moradia e Contas',
+    type: 'expense',
+    color: '#0891b2',
+    icon: 'home',
+    active: true,
+  },
+  {
+    id: 'exp-saude',
+    name: 'Saúde',
+    type: 'expense',
+    color: '#dc2626',
+    icon: 'heart-pulse',
+    active: true,
+  },
+  {
+    id: 'exp-educacao',
+    name: 'Educação e Filhos',
+    type: 'expense',
+    color: '#7c3aed',
+    icon: 'graduation-cap',
+    active: true,
+  },
+  {
+    id: 'exp-mercado',
+    name: 'Mercado e Alimentação',
+    type: 'expense',
+    color: '#ea580c',
+    icon: 'shopping-cart',
+    active: true,
+  },
+  {
+    id: 'exp-transporte',
+    name: 'Transporte',
+    type: 'expense',
+    color: '#0369a1',
+    icon: 'car',
+    active: true,
+  },
+  {
+    id: 'exp-lazer',
+    name: 'Lazer e Restaurantes',
+    type: 'expense',
+    color: '#db2777',
+    icon: 'utensils',
+    active: true,
+  },
+  {
+    id: 'exp-casa',
+    name: 'Casa e Compras',
+    type: 'expense',
+    color: '#ca8a04',
+    icon: 'shopping-bag',
+    active: true,
+  },
+  {
+    id: 'exp-outros',
+    name: 'Outros Gastos',
+    type: 'expense',
+    color: '#64748b',
+    icon: 'tag',
+    active: true,
+  },
+]

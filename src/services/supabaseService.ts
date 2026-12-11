@@ -1,0 +1,382 @@
+import type { Category, Transaction } from '../types/finance'
+
+export const SUPABASE_URL = 'https://shrfbvhyrjojgnfhjeei.supabase.co'
+export const SUPABASE_PUBLISHABLE_KEY =
+  'sb_publishable_kP-v85RtOgpvaArWEov0Og_S6WE6lOR'
+
+const AUTH_SESSION_KEY = 'swr_financas_auth_session_v1'
+const LAST_SYNC_AT_KEY = 'swr_financas_last_sync_at_v1'
+
+export interface UserProfile {
+  id: string
+  email: string
+  fullName: string
+  role: 'admin' | 'user'
+  isActive: boolean
+  createdAt?: string
+}
+
+export interface AuthSession {
+  accessToken: string
+  refreshToken: string
+  expiresAt: number
+  userId: string
+  email: string
+  profile: UserProfile | null
+}
+
+export interface FinanceCloudPayload {
+  version: number
+  updatedAt: string
+  categories: Category[]
+  transactions: Transaction[]
+}
+
+function baseHeaders(accessToken?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    apikey: SUPABASE_PUBLISHABLE_KEY,
+    'Content-Type': 'application/json',
+  }
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`
+  }
+  return headers
+}
+
+async function parseError(resp: Response, fallback: string): Promise<string> {
+  try {
+    const data = await resp.json()
+    const raw =
+      data?.msg || data?.error_description || data?.message || data?.error || ''
+    if (typeof raw === 'string' && raw.trim()) {
+      const lower = raw.toLowerCase()
+      if (lower.includes('invalid login credentials')) {
+        return 'E-mail ou senha incorretos.'
+      }
+      if (lower.includes('email not confirmed')) {
+        return 'Confirme seu e-mail pelo link enviado antes de entrar.'
+      }
+      if (lower.includes('user already registered')) {
+        return 'Este e-mail já está cadastrado. Tente fazer login.'
+      }
+      if (lower.includes('password should be at least')) {
+        return 'A senha deve ter pelo menos 6 caracteres.'
+      }
+      if (
+        lower.includes('finance_backups') &&
+        (lower.includes('does not exist') || lower.includes('could not find'))
+      ) {
+        return 'Tabela finance_backups ainda não criada no Supabase. Execute o SQL supabase-financas-schema.sql no SQL Editor.'
+      }
+      return raw
+    }
+  } catch {
+    // ignore parse error
+  }
+  return fallback
+}
+
+export function getStoredAuthSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as AuthSession
+    if (parsed && parsed.accessToken && parsed.userId) {
+      return parsed
+    }
+  } catch {
+    // ignore corrupted session
+  }
+  return null
+}
+
+function saveAuthSession(session: AuthSession | null): void {
+  if (session) {
+    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session))
+  } else {
+    localStorage.removeItem(AUTH_SESSION_KEY)
+  }
+}
+
+export function getLastCloudSyncAt(): string | null {
+  const val = localStorage.getItem(LAST_SYNC_AT_KEY)
+  return val && val.trim() ? val.trim() : null
+}
+
+function setLastCloudSyncAt(iso: string): void {
+  localStorage.setItem(LAST_SYNC_AT_KEY, iso)
+}
+
+export async function refreshAccessTokenIfNeeded(
+  session: AuthSession,
+): Promise<AuthSession> {
+  if (Date.now() < session.expiresAt - 120_000) {
+    return session
+  }
+  if (!session.refreshToken) return session
+
+  const resp = await fetch(
+    `${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,
+    {
+      method: 'POST',
+      headers: baseHeaders(),
+      body: JSON.stringify({ refresh_token: session.refreshToken }),
+    },
+  )
+  if (!resp.ok) {
+    return session
+  }
+  const data = await resp.json()
+  const updated: AuthSession = {
+    ...session,
+    accessToken: data.access_token || session.accessToken,
+    refreshToken: data.refresh_token || session.refreshToken,
+    expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+  }
+  saveAuthSession(updated)
+  return updated
+}
+
+export async function fetchMyProfile(
+  session: AuthSession,
+): Promise<UserProfile | null> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const resp = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(
+      fresh.userId,
+    )}&select=id,email,full_name,role,is_active,created_at`,
+    {
+      method: 'GET',
+      headers: baseHeaders(fresh.accessToken),
+    },
+  )
+  if (!resp.ok) return fresh.profile
+  const rows = await resp.json()
+  if (!Array.isArray(rows) || rows.length === 0) return null
+  const row = rows[0]
+  const profile: UserProfile = {
+    id: row.id,
+    email: row.email || fresh.email,
+    fullName: row.full_name || '',
+    role: row.role === 'admin' ? 'admin' : 'user',
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at,
+  }
+  saveAuthSession({ ...fresh, profile })
+  return profile
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string,
+): Promise<{ session: AuthSession; profile: UserProfile | null }> {
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: baseHeaders(),
+    body: JSON.stringify({
+      email: email.trim().toLowerCase(),
+      password,
+    }),
+  })
+  if (!resp.ok) {
+    throw new Error(await parseError(resp, 'Não foi possível entrar.'))
+  }
+  const data = await resp.json()
+  const session: AuthSession = {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+    userId: data.user?.id,
+    email: data.user?.email || email.trim().toLowerCase(),
+    profile: null,
+  }
+  saveAuthSession(session)
+  const profile = await fetchMyProfile(session)
+  return { session: { ...session, profile }, profile }
+}
+
+export async function signUpWithEmail(
+  fullName: string,
+  email: string,
+  password: string,
+): Promise<{
+  session: AuthSession | null
+  profile: UserProfile | null
+  needsEmailConfirmation: boolean
+}> {
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+    method: 'POST',
+    headers: baseHeaders(),
+    body: JSON.stringify({
+      email: email.trim().toLowerCase(),
+      password,
+      data: { full_name: fullName.trim() },
+    }),
+  })
+  if (!resp.ok) {
+    throw new Error(await parseError(resp, 'Não foi possível criar a conta.'))
+  }
+  const data = await resp.json()
+
+  if (!data.access_token) {
+    return {
+      session: null,
+      profile: null,
+      needsEmailConfirmation: true,
+    }
+  }
+
+  const session: AuthSession = {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+    userId: data.user?.id,
+    email: data.user?.email || email.trim().toLowerCase(),
+    profile: null,
+  }
+  saveAuthSession(session)
+  const profile = await fetchMyProfile(session)
+  return {
+    session: { ...session, profile },
+    profile,
+    needsEmailConfirmation: false,
+  }
+}
+
+export async function signOutAccount(): Promise<void> {
+  const current = getStoredAuthSession()
+  if (current?.accessToken) {
+    fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+      method: 'POST',
+      headers: baseHeaders(current.accessToken),
+    }).catch(() => {})
+  }
+  saveAuthSession(null)
+}
+
+// --- Administração de Usuários (mesma tabela profiles do SWR Compras) ---
+
+export async function adminListAllUsers(
+  session: AuthSession,
+): Promise<UserProfile[]> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const resp = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?select=id,email,full_name,role,is_active,created_at&order=created_at.desc`,
+    {
+      method: 'GET',
+      headers: baseHeaders(fresh.accessToken),
+    },
+  )
+  if (!resp.ok) {
+    throw new Error(await parseError(resp, 'Erro ao carregar usuários.'))
+  }
+  const rows = await resp.json()
+  if (!Array.isArray(rows)) return []
+  return rows.map((row) => ({
+    id: row.id,
+    email: row.email || '',
+    fullName: row.full_name || '',
+    role: row.role === 'admin' ? 'admin' : 'user',
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at,
+  }))
+}
+
+export async function adminUpdateUserAccess(
+  session: AuthSession,
+  targetUserId: string,
+  updates: { isActive?: boolean; role?: 'admin' | 'user' },
+): Promise<void> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const body: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  }
+  if (updates.isActive !== undefined) body.is_active = updates.isActive
+  if (updates.role !== undefined) body.role = updates.role
+
+  const resp = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(targetUserId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        ...baseHeaders(fresh.accessToken),
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify(body),
+    },
+  )
+  if (!resp.ok) {
+    throw new Error(await parseError(resp, 'Erro ao atualizar acesso.'))
+  }
+}
+
+// --- Sincronização de Finanças na Nuvem (public.finance_backups) ---
+
+export async function uploadFinanceCloudBackup(
+  session: AuthSession,
+  categories: Category[],
+  transactions: Transaction[],
+): Promise<{ syncedAt: string }> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const nowIso = new Date().toISOString()
+  const payload: FinanceCloudPayload = {
+    version: 2,
+    updatedAt: nowIso,
+    categories,
+    transactions,
+  }
+
+  const resp = await fetch(
+    `${SUPABASE_URL}/rest/v1/finance_backups?on_conflict=user_id`,
+    {
+      method: 'POST',
+      headers: {
+        ...baseHeaders(fresh.accessToken),
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify({
+        user_id: fresh.userId,
+        payload,
+        updated_at: nowIso,
+      }),
+    },
+  )
+  if (!resp.ok) {
+    throw new Error(
+      await parseError(resp, 'Não foi possível sincronizar os dados na nuvem.'),
+    )
+  }
+  setLastCloudSyncAt(nowIso)
+  return { syncedAt: nowIso }
+}
+
+export async function downloadFinanceCloudBackup(
+  session: AuthSession,
+): Promise<{ found: boolean; updatedAt: string | null; payload: FinanceCloudPayload | null }> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const resp = await fetch(
+    `${SUPABASE_URL}/rest/v1/finance_backups?user_id=eq.${encodeURIComponent(
+      fresh.userId,
+    )}&select=payload,updated_at`,
+    {
+      method: 'GET',
+      headers: baseHeaders(fresh.accessToken),
+    },
+  )
+  if (!resp.ok) {
+    throw new Error(
+      await parseError(resp, 'Não foi possível consultar os dados na nuvem.'),
+    )
+  }
+  const rows = await resp.json()
+  if (!Array.isArray(rows) || rows.length === 0 || !rows[0]?.payload) {
+    return { found: false, updatedAt: null, payload: null }
+  }
+  const payload = rows[0].payload as FinanceCloudPayload
+  if (!Array.isArray(payload.transactions) || !Array.isArray(payload.categories)) {
+    return { found: false, updatedAt: null, payload: null }
+  }
+  const updatedAt = rows[0].updated_at || payload.updatedAt || new Date().toISOString()
+  setLastCloudSyncAt(updatedAt)
+  return { found: true, updatedAt, payload }
+}

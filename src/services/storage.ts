@@ -1,0 +1,139 @@
+import { DEFAULT_CATEGORIES } from '../data/defaultCategories'
+import { SEED_TRANSACTIONS } from '../data/seedTransactions'
+import type { BackupData, Category, Transaction } from '../types/finance'
+
+const TRANSACTIONS_KEY = 'swr_financas_transactions_v2'
+const CATEGORIES_KEY = 'swr_financas_categories_v2'
+const THEME_KEY = 'swr_financas_theme_v1'
+const NOTIFY_KEY = 'swr_financas_web_alerts_v1'
+
+export function loadCategories(): Category[] {
+  try {
+    const raw = localStorage.getItem(CATEGORIES_KEY)
+    if (!raw) return DEFAULT_CATEGORIES
+    const parsed = JSON.parse(raw) as Category[]
+    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_CATEGORIES
+    return parsed
+  } catch {
+    return DEFAULT_CATEGORIES
+  }
+}
+
+export function saveCategories(categories: Category[]): void {
+  localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories))
+}
+
+export function loadTransactions(): Transaction[] {
+  try {
+    const raw = localStorage.getItem(TRANSACTIONS_KEY)
+    if (!raw) return SEED_TRANSACTIONS
+    const parsed = JSON.parse(raw) as Transaction[]
+    if (!Array.isArray(parsed)) return SEED_TRANSACTIONS
+    return parsed
+  } catch {
+    return SEED_TRANSACTIONS
+  }
+}
+
+export function saveTransactions(transactions: Transaction[]): void {
+  localStorage.setItem(TRANSACTIONS_KEY, JSON.stringify(transactions))
+}
+
+export function loadTheme(): 'light' | 'dark' {
+  try {
+    const saved = localStorage.getItem(THEME_KEY)
+    if (saved === 'dark' || saved === 'light') return saved
+    return 'dark'
+  } catch {
+    return 'dark'
+  }
+}
+
+export function saveTheme(theme: 'light' | 'dark'): void {
+  localStorage.setItem(THEME_KEY, theme)
+}
+
+export function loadWebAlertsEnabled(): boolean {
+  try {
+    return localStorage.getItem(NOTIFY_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function saveWebAlertsEnabled(enabled: boolean): void {
+  localStorage.setItem(NOTIFY_KEY, String(enabled))
+}
+
+export function exportMonthCsv(
+  monthKey: string,
+  transactions: Transaction[],
+  categories: Category[],
+): void {
+  const categoryMap = new Map(categories.map((c) => [c.id, c.name]))
+  const header = [
+    'Vencimento',
+    'Tipo',
+    'Categoria',
+    'Descrição',
+    'Valor',
+    'Status',
+    'Data Pagamento',
+    'Cartão de Crédito',
+    'Fixo',
+  ]
+  const rows = transactions.map((t) => [
+    t.date,
+    t.type === 'income' ? 'Ganho' : 'Gasto',
+    categoryMap.get(t.categoryId) ?? 'Outros',
+    `"${t.description.replace(/"/g, '""')}"`,
+    t.amount.toFixed(2).replace('.', ','),
+    t.status === 'paid' ? 'Pago' : 'Pendente',
+    t.paidAt ?? '',
+    t.isCreditCard ? 'Sim' : 'Não',
+    t.isFixed ? 'Sim' : 'Não',
+  ])
+
+  const csvContent = '\uFEFF' + [header.join(';'), ...rows.map((r) => r.join(';'))].join('\n')
+  downloadFile(csvContent, `swr-financas-${monthKey}.csv`, 'text/csv;charset=utf-8;')
+}
+
+export function exportBackupJson(categories: Category[], transactions: Transaction[]): void {
+  const backup: BackupData = {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    categories,
+    transactions,
+  }
+  const today = new Date().toISOString().slice(0, 10)
+  downloadFile(
+    JSON.stringify(backup, null, 2),
+    `backup-swr-financas-${today}.json`,
+    'application/json',
+  )
+}
+
+export function parseBackupJson(text: string): BackupData {
+  const parsed = JSON.parse(text) as Partial<BackupData>
+  if (!Array.isArray(parsed.transactions) || !Array.isArray(parsed.categories)) {
+    throw new Error('Arquivo de backup inválido.')
+  }
+  return {
+    version: parsed.version ?? 2,
+    exportedAt: parsed.exportedAt ?? new Date().toISOString(),
+    categories: parsed.categories,
+    transactions: parsed.transactions,
+  }
+}
+
+function downloadFile(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}

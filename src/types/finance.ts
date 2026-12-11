@@ -1,0 +1,52 @@
+export type TransactionType = 'income' | 'expense'
+
+export type TransactionStatus = 'paid' | 'pending'
+
+export type CategoryIconName =
+  | 'wallet'
+  | 'briefcase'
+  | 'sparkles'
+  | 'home'
+  | 'shopping-cart'
+  | 'car'
+  | 'heart-pulse'
+  | 'graduation-cap'
+  | 'utensils'
+  | 'shopping-bag'
+  | 'credit-card'
+  | 'phone'
+  | 'zap'
+  | 'tag'
+
+export interface Category {
+  id: string
+  name: string
+  type: TransactionType
+  color: string
+  icon: CategoryIconName
+  active: boolean
+}
+
+export interface Transaction {
+  id: string
+  type: TransactionType
+  amount: number
+  description: string
+  categoryId: string
+  date: string // Data de vencimento (YYYY-MM-DD)
+  status: TransactionStatus
+  isFixed: boolean
+  paidAt?: string // Data efetiva do pagamento (YYYY-MM-DD)
+  paidAmount?: number // Para pagamentos parciais mantidos em aberto na mesma fatura
+  isCreditCard?: boolean
+  cardBrand?: string // Ex: 'VISA', 'Mastercard'
+  rolloverNote?: string // Ex: 'Inclui R$ 5.000,00 remanescente da fatura de Dezembro/2026'
+  createdAt: string
+}
+
+export interface BackupData {
+  version: number
+  exportedAt: string
+  categories: Category[]
+  transactions: Transaction[]
+}
