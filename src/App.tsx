@@ -8,13 +8,17 @@ import {
   Copy,
   Download,
   FolderCog,
+  LayoutDashboard,
   Loader2,
   LogOut,
+  Menu,
   Moon,
   Plus,
   Shield,
+  Sparkles,
   Sun,
   Upload,
+  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminUsersModal } from './components/AdminUsersModal'
@@ -71,6 +75,7 @@ export default function App() {
   const [syncError, setSyncError] = useState<string | null>(null)
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [avatarDataUrl, setAvatarDataUrl] = useState<string>(loadAvatar)
 
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey)
@@ -103,13 +108,11 @@ export default function App() {
     }, 3800)
   }, [])
 
-  // Tema sempre aplicado (inclusive na tela de login)
   useEffect(() => {
     saveTheme(theme)
     document.documentElement.classList.toggle('dark', theme === 'dark')
   }, [theme])
 
-  // Valida sessão salva ao abrir o app
   useEffect(() => {
     if (!authSession) {
       setAuthChecking(false)
@@ -136,7 +139,6 @@ export default function App() {
 
   const isAuthorized = Boolean(authSession && authSession.profile?.isActive)
 
-  // Pull inicial da nuvem assim que o usuário estiver autenticado e aprovado
   useEffect(() => {
     if (!isAuthorized || !authSession || initialCloudPullDoneRef.current) return
     initialCloudPullDoneRef.current = true
@@ -154,7 +156,6 @@ export default function App() {
           }
           setSyncStatus('synced')
         } else {
-          // Primeira vez na nuvem: envia os dados atuais para o Supabase
           return uploadFinanceCloudBackup(
             authSession,
             categories,
@@ -172,7 +173,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthorized, authSession])
 
-  // Salva localmente e faz auto-sync na nuvem com debounce
   useEffect(() => {
     saveTransactions(transactions)
   }, [transactions])
@@ -240,6 +240,7 @@ export default function App() {
     setAuthSession(null)
     setSyncStatus('idle')
     setSyncError(null)
+    setIsMobileMenuOpen(false)
   }
 
   const monthTransactions = useMemo(
@@ -325,20 +326,32 @@ export default function App() {
     [transactions, previousMonthKey],
   )
 
-  const { totalIncome, totalExpense, paidExpense, pendingExpense, pendingCount } = useMemo(() => {
+  const {
+    totalIncome,
+    totalExpense,
+    paidExpense,
+    pendingExpense,
+    pendingCount,
+    expenseCount,
+    paidExpenseCount,
+  } = useMemo(() => {
     let income = 0
     let expense = 0
     let paid = 0
     let pending = 0
     let pCount = 0
+    let expCount = 0
+    let paidExpCount = 0
 
     for (const t of monthTransactions) {
       if (t.type === 'income') {
         income += t.amount
       } else {
+        expCount += 1
         expense += t.amount
         if (t.status === 'paid') {
           paid += t.amount
+          paidExpCount += 1
         } else {
           const alreadyPaid = t.paidAmount ?? 0
           paid += alreadyPaid
@@ -354,6 +367,8 @@ export default function App() {
       paidExpense: paid,
       pendingExpense: pending,
       pendingCount: pCount,
+      expenseCount: expCount,
+      paidExpenseCount: paidExpCount,
     }
   }, [monthTransactions])
 
@@ -610,10 +625,9 @@ export default function App() {
     e.target.value = ''
   }
 
-  // Tela de carregamento de sessão
   if (authChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
+      <div className="flex min-h-screen items-center justify-center bg-[#070c18] text-slate-300">
         <div className="flex flex-col items-center gap-3">
           <SwrLogo />
           <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -625,7 +639,6 @@ export default function App() {
     )
   }
 
-  // Gate de autenticação (mesmas credenciais Supabase do SWR Compras)
   if (!isAuthorized) {
     return (
       <AuthGateScreen
@@ -648,163 +661,41 @@ export default function App() {
     ? rawName.split(/\s+/)[0]
     : emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1)
   const userInitial = firstName.charAt(0).toUpperCase()
+  const commitmentPercent =
+    totalIncome > 0 ? Math.round((totalExpense / totalIncome) * 100) : 0
 
-  return (
-    <div className="min-h-screen bg-slate-50 pb-16 transition-colors dark:bg-slate-950">
-      {/* Cabeçalho profissional em tela completa */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
-        <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8 2xl:px-12">
+  const sidebarContent = (
+    <div className="flex h-full flex-col justify-between p-4">
+      <div className="space-y-6">
+        <div className="flex items-center justify-between px-1 pt-1">
           <SwrLogo />
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden"
+            aria-label="Fechar menu"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
 
-          {/* Seletor de mês */}
-          <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-950">
+        {/* Navegação principal */}
+        <div>
+          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+            Navegação
+          </p>
+          <nav className="space-y-1">
             <button
               type="button"
               onClick={() => {
-                setMonthKey((m) => shiftMonthKey(m, -1))
+                setFilter('all')
                 setSelectedCategoryId(null)
+                setIsMobileMenuOpen(false)
               }}
-              className="rounded-lg p-1.5 text-slate-600 transition hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
-              aria-label="Mês anterior"
+              className="flex w-full items-center gap-3 rounded-xl bg-blue-500/12 px-3 py-2.5 text-sm font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400"
             >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMonthKey(getCurrentMonthKey())
-                setSelectedCategoryId(null)
-              }}
-              className="min-w-[152px] rounded-lg px-3 py-1 text-center text-sm font-semibold text-slate-800 hover:bg-white dark:text-white dark:hover:bg-slate-800"
-              title="Voltar para o mês atual"
-            >
-              {formatMonthLabel(monthKey)}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMonthKey((m) => shiftMonthKey(m, 1))
-                setSelectedCategoryId(null)
-              }}
-              className="rounded-lg p-1.5 text-slate-600 transition hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
-              aria-label="Próximo mês"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Status de sincronização Supabase */}
-            <button
-              type="button"
-              onClick={handleManualSync}
-              title={
-                syncError
-                  ? `Erro na nuvem: ${syncError}`
-                  : syncStatus === 'synced'
-                    ? 'Sincronizado com Supabase (clique para forçar sync)'
-                    : 'Sincronizar com Supabase'
-              }
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition ${
-                syncStatus === 'error'
-                  ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              {syncStatus === 'syncing' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-500" />
-              ) : syncStatus === 'error' ? (
-                <CloudOff className="h-3.5 w-3.5 text-rose-500" />
-              ) : (
-                <Cloud className="h-3.5 w-3.5 text-teal-500" />
-              )}
-              <span className="hidden md:inline">
-                {syncStatus === 'syncing'
-                  ? 'Salvando...'
-                  : syncStatus === 'error'
-                    ? 'Nuvem pendente'
-                    : 'Nuvem'}
-              </span>
-            </button>
-
-            {/* Admin de usuários (somente se role === admin) */}
-            {authSession?.profile?.role === 'admin' && (
-              <button
-                type="button"
-                onClick={() => setIsAdminModalOpen(true)}
-                title="Gerenciar usuários (Admin)"
-                className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <Shield className="h-4 w-4 text-teal-500" />
-              </button>
-            )}
-
-            {/* Botão de Alertas Web */}
-            <button
-              type="button"
-              onClick={handleToggleWebAlerts}
-              title={
-                webAlertsEnabled && notificationPermission === 'granted'
-                  ? 'Alertas Web ativados (clique para desativar)'
-                  : 'Ativar alertas de vencimento no navegador'
-              }
-              className="relative rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {webAlertsEnabled && notificationPermission === 'granted' ? (
-                <BellRing className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-              ) : (
-                <Bell className="h-4 w-4" />
-              )}
-              {alertTransactions.length > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
-                  {alertTransactions.length}
-                </span>
-              )}
-            </button>
-
-            {/* Toggle Tema */}
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              title={theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
-              className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              aria-label="Alternar tema"
-            >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-
-            {/* Sair */}
-            <button
-              type="button"
-              onClick={handleSignOut}
-              title={`Sair (${authSession?.email})`}
-              className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:bg-rose-50 hover:text-rose-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-              aria-label="Sair"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-
-            {/* Avatar + Primeiro nome do usuário logado */}
-            <button
-              type="button"
-              onClick={() => setIsProfileModalOpen(true)}
-              title="Meu perfil (trocar foto ou nome)"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-3 text-left transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
-            >
-              {avatarDataUrl ? (
-                <img
-                  src={avatarDataUrl}
-                  alt={firstName}
-                  className="h-7 w-7 rounded-full object-cover ring-1 ring-teal-500/50"
-                />
-              ) : (
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-blue-700 text-xs font-bold text-white">
-                  {userInitial}
-                </span>
-              )}
-              <span className="max-w-[96px] truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
-                {firstName}
-              </span>
+              <LayoutDashboard className="h-4 w-4" />
+              Painel
             </button>
 
             <button
@@ -812,147 +703,447 @@ export default function App() {
               onClick={() => {
                 setEditingTransaction(null)
                 setIsTxModalOpen(true)
+                setIsMobileMenuOpen(false)
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-700"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
               <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Novo lançamento</span>
-              <span className="sm:hidden">Novo</span>
+              Novo lançamento
             </button>
-          </div>
-        </div>
-      </header>
 
-      {/* Conteúdo principal em tela completa */}
-      <main className="w-full space-y-6 px-4 pt-6 sm:px-6 lg:px-8 2xl:px-12">
-        {/* Aviso caso tabela finance_backups ainda precise ser criada no Supabase */}
-        {syncError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-200">
-            <span>{syncError}</span>
             <button
               type="button"
-              onClick={handleManualSync}
-              className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+              onClick={() => {
+                setIsCatModalOpen(true)
+                setIsMobileMenuOpen(false)
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
-              Tentar novamente
+              <FolderCog className="h-4 w-4" />
+              Categorias
             </button>
-          </div>
-        )}
 
-        {/* Alertas de vencimento */}
-        <DueAlertsBanner
-          alertTransactions={alertTransactions}
-          webAlertsEnabled={webAlertsEnabled}
-          notificationPermission={notificationPermission}
-          onToggleWebAlerts={handleToggleWebAlerts}
-          onTestWebAlert={() => sendWebNotification(alertTransactions)}
-          onPayClick={(tx) => setPayingTransaction(tx)}
-        />
+            {authSession?.profile?.role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAdminModalOpen(true)
+                  setIsMobileMenuOpen(false)
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+              >
+                <Shield className="h-4 w-4 text-teal-500" />
+                Usuários (Admin)
+              </button>
+            )}
+          </nav>
+        </div>
 
-        {/* Barra de ações secundárias */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Ferramentas rápidas */}
+        <div>
+          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+            Dados & Rotina
+          </p>
+          <div className="space-y-1">
             {previousFixedTransactions.length > 0 && (
               <button
                 type="button"
-                onClick={handleCopyFixedFromPreviousMonth}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-800 transition hover:bg-teal-100 dark:border-teal-500/30 dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-950"
+                onClick={() => {
+                  handleCopyFixedFromPreviousMonth()
+                  setIsMobileMenuOpen(false)
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-teal-700 transition hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-500/10"
               >
                 <Copy className="h-3.5 w-3.5" />
                 Copiar fixos do mês anterior
               </button>
             )}
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsCatModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <FolderCog className="h-3.5 w-3.5" />
-              Categorias
-            </button>
-            <button
-              type="button"
-              onClick={() => exportMonthCsv(monthKey, monthTransactions, categories)}
               disabled={monthTransactions.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              onClick={() => exportMonthCsv(monthKey, monthTransactions, categories)}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
               <Download className="h-3.5 w-3.5" />
-              CSV
+              Exportar CSV do mês
             </button>
+
             <button
               type="button"
               onClick={() => exportBackupJson(categories, transactions)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
               <Download className="h-3.5 w-3.5" />
-              Backup
+              Baixar backup JSON
             </button>
+
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
               <Upload className="h-3.5 w-3.5" />
-              Restaurar
+              Restaurar backup
             </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json"
-              onChange={handleImportBackup}
-              className="hidden"
-            />
+          </div>
+        </div>
+      </div>
+
+      {/* Rodapé da sidebar: Resumo rápido + Perfil */}
+      <div className="space-y-3 pt-4">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800/80 dark:bg-[#0d1424]">
+          <p className="mb-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Resumo rápido
+          </p>
+          <div className="space-y-1.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500 dark:text-slate-400">Despesas pagas</span>
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {paidExpenseCount}/{expenseCount}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500 dark:text-slate-400">Comprometimento</span>
+              <span
+                className={`font-bold ${
+                  commitmentPercent > 100
+                    ? 'text-rose-500'
+                    : commitmentPercent >= 85
+                      ? 'text-amber-400'
+                      : 'text-blue-500 dark:text-blue-400'
+                }`}
+              >
+                {commitmentPercent}%
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Cards de resumo */}
-        <SummaryCards
-          totalIncome={totalIncome}
-          totalExpense={totalExpense}
-          paidExpense={paidExpense}
-          pendingExpense={pendingExpense}
-          pendingCount={pendingCount}
-        />
+        {/* Cartão de perfil do usuário logado */}
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 dark:border-slate-800/80 dark:bg-[#0d1424]">
+          <button
+            type="button"
+            onClick={() => {
+              setIsProfileModalOpen(true)
+              setIsMobileMenuOpen(false)
+            }}
+            title="Editar perfil e foto"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800/60"
+          >
+            {avatarDataUrl ? (
+              <img
+                src={avatarDataUrl}
+                alt={firstName}
+                className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-teal-500/40"
+              />
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-blue-700 text-xs font-bold text-white">
+                {userInitial}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                {firstName}
+              </p>
+              <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                {authSession?.profile?.role === 'admin' ? 'Administrador' : 'Membro'}
+              </p>
+            </div>
+          </button>
 
-        {/* Destaque do Cartão de Crédito */}
-        <CreditCardSpotlight
-          creditCards={creditCardsInMonth}
-          onPayCard={(card) => setPayingTransaction(card)}
-        />
-
-        {/* Grade principal: Lançamentos + Resumo por categoria */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 xl:col-span-8">
-            <TransactionList
-              transactions={monthTransactions}
-              categories={categories}
-              filter={filter}
-              onFilterChange={setFilter}
-              selectedCategoryId={selectedCategoryId}
-              onClearCategoryFilter={() => setSelectedCategoryId(null)}
-              onPayClick={(tx) => setPayingTransaction(tx)}
-              onReopenStatus={handleReopenStatus}
-              onEdit={(tx) => {
-                setEditingTransaction(tx)
-                setIsTxModalOpen(true)
-              }}
-              onDelete={handleDeleteTransaction}
-            />
-          </div>
-
-          <div className="lg:sticky lg:top-20 lg:col-span-5 xl:col-span-4">
-            <CategoryBreakdown
-              transactions={monthTransactions}
-              categories={categories}
-              selectedCategoryId={selectedCategoryId}
-              onSelectCategory={setSelectedCategoryId}
-            />
-          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            title={`Sair (${authSession?.email})`}
+            aria-label="Sair"
+            className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
-      </main>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="flex min-h-screen bg-slate-100 text-slate-900 transition-colors dark:bg-[#070c18] dark:text-slate-100">
+      {/* Sidebar Desktop fixa */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#0a101f] lg:block">
+        {sidebarContent}
+      </aside>
+
+      {/* Drawer Mobile */}
+      {isMobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 flex bg-slate-950/70 backdrop-blur-xs lg:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+        >
+          <aside
+            className="h-full w-72 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0a101f]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Área principal */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Barra mobile compacta */}
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0a101f]/95 lg:hidden">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(true)}
+              className="rounded-xl border border-slate-200 p-2 text-slate-600 dark:border-slate-800 dark:text-slate-300"
+              aria-label="Abrir menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <SwrLogo />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsProfileModalOpen(true)}
+            className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 py-1 pl-1 pr-2.5 dark:border-slate-800 dark:bg-slate-900"
+          >
+            {avatarDataUrl ? (
+              <img
+                src={avatarDataUrl}
+                alt={firstName}
+                className="h-6 w-6 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-blue-700 text-[10px] font-bold text-white">
+                {userInitial}
+              </span>
+            )}
+            <span className="text-xs font-semibold text-slate-800 dark:text-white">
+              {firstName}
+            </span>
+          </button>
+        </header>
+
+        <main className="w-full flex-1 space-y-5 px-4 py-5 sm:px-6 lg:px-8 2xl:px-10">
+          {/* Hero Header Card (inspirado no layout moderno) */}
+          <section className="rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-slate-50 to-blue-50/60 p-5 shadow-xs dark:border-slate-800/80 dark:bg-gradient-to-r dark:from-[#0f172a] dark:via-[#0d1629] dark:to-[#111c36] sm:p-6">
+            <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+              <div className="space-y-3">
+                <div>
+                  <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    Painel financeiro
+                  </h1>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+                    Olá, <strong className="text-slate-700 dark:text-slate-200">{firstName}</strong> ·{' '}
+                    {monthTransactions.length}{' '}
+                    {monthTransactions.length === 1 ? 'lançamento' : 'lançamentos'} em{' '}
+                    {formatMonthLabel(monthKey)}
+                  </p>
+                </div>
+
+                {/* Pills de status */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleManualSync}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                      syncStatus === 'error'
+                        ? 'bg-rose-500/15 text-rose-600 ring-1 ring-rose-500/30 dark:text-rose-300'
+                        : 'bg-emerald-500/12 text-emerald-700 ring-1 ring-emerald-500/25 hover:bg-emerald-500/20 dark:text-emerald-300'
+                    }`}
+                  >
+                    {syncStatus === 'syncing' ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : syncStatus === 'error' ? (
+                      <CloudOff className="h-3 w-3" />
+                    ) : (
+                      <Cloud className="h-3 w-3" />
+                    )}
+                    {syncStatus === 'syncing'
+                      ? 'Nuvem: salvando...'
+                      : syncStatus === 'error'
+                        ? 'Nuvem: pendente'
+                        : 'Nuvem: sincronizada'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleWebAlerts}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                      webAlertsEnabled && notificationPermission === 'granted'
+                        ? 'bg-blue-500/12 text-blue-700 ring-1 ring-blue-500/25 hover:bg-blue-500/20 dark:text-blue-300'
+                        : 'bg-slate-200/70 text-slate-700 hover:bg-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {webAlertsEnabled && notificationPermission === 'granted' ? (
+                      <BellRing className="h-3 w-3" />
+                    ) : (
+                      <Bell className="h-3 w-3" />
+                    )}
+                    {webAlertsEnabled && notificationPermission === 'granted'
+                      ? 'Alertas Web: ativos'
+                      : 'Alertas Web: inativos'}
+                  </button>
+
+                  {alertTransactions.length > 0 && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-500/30 dark:text-amber-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                      {alertTransactions.length}{' '}
+                      {alertTransactions.length === 1
+                        ? 'vencimento em alerta'
+                        : 'vencimentos em alerta'}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Controles à direita do Hero */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Seletor de mês */}
+                <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/90 p-1 dark:border-slate-700/80 dark:bg-[#090f1d]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMonthKey((m) => shiftMonthKey(m, -1))
+                      setSelectedCategoryId(null)
+                    }}
+                    className="rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                    aria-label="Mês anterior"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMonthKey(getCurrentMonthKey())
+                      setSelectedCategoryId(null)
+                    }}
+                    className="min-w-[148px] rounded-lg px-3 py-1 text-center text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:text-white dark:hover:bg-slate-800"
+                    title="Voltar para o mês atual"
+                  >
+                    {formatMonthLabel(monthKey)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMonthKey((m) => shiftMonthKey(m, 1))
+                      setSelectedCategoryId(null)
+                    }}
+                    className="rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                    aria-label="Próximo mês"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Toggle Tema */}
+                <button
+                  type="button"
+                  onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                  title={theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
+                  className="rounded-xl border border-slate-200 bg-white/90 p-2.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-700/80 dark:bg-[#090f1d] dark:text-slate-300 dark:hover:bg-slate-800"
+                  aria-label="Alternar tema"
+                >
+                  {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                </button>
+
+                {/* Botão principal estilo SaaS */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTransaction(null)
+                    setIsTxModalOpen(true)
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-500"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Novo lançamento
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Aviso de erro de nuvem se houver */}
+          {syncError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-200">
+              <span>{syncError}</span>
+              <button
+                type="button"
+                onClick={handleManualSync}
+                className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
+
+          {/* 4 KPI Cards */}
+          <SummaryCards
+            totalIncome={totalIncome}
+            totalExpense={totalExpense}
+            paidExpense={paidExpense}
+            pendingExpense={pendingExpense}
+            pendingCount={pendingCount}
+          />
+
+          {/* Alertas de vencimento */}
+          <DueAlertsBanner
+            alertTransactions={alertTransactions}
+            webAlertsEnabled={webAlertsEnabled}
+            notificationPermission={notificationPermission}
+            onToggleWebAlerts={handleToggleWebAlerts}
+            onTestWebAlert={() => sendWebNotification(alertTransactions)}
+            onPayClick={(tx) => setPayingTransaction(tx)}
+          />
+
+          {/* Destaque do Cartão de Crédito */}
+          <CreditCardSpotlight
+            creditCards={creditCardsInMonth}
+            onPayCard={(card) => setPayingTransaction(card)}
+          />
+
+          {/* Grade principal: Lançamentos + Gráfico por categoria */}
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+            <div className="lg:col-span-7 xl:col-span-8">
+              <TransactionList
+                transactions={monthTransactions}
+                categories={categories}
+                filter={filter}
+                onFilterChange={setFilter}
+                selectedCategoryId={selectedCategoryId}
+                onClearCategoryFilter={() => setSelectedCategoryId(null)}
+                onPayClick={(tx) => setPayingTransaction(tx)}
+                onReopenStatus={handleReopenStatus}
+                onEdit={(tx) => {
+                  setEditingTransaction(tx)
+                  setIsTxModalOpen(true)
+                }}
+                onDelete={handleDeleteTransaction}
+              />
+            </div>
+
+            <div className="lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
+              <CategoryBreakdown
+                transactions={monthTransactions}
+                categories={categories}
+                selectedCategoryId={selectedCategoryId}
+                onSelectCategory={setSelectedCategoryId}
+              />
+            </div>
+          </div>
+        </main>
+      </div>
+
+      {/* Input oculto para restaurar backup */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json"
+        onChange={handleImportBackup}
+        className="hidden"
+      />
 
       {/* Modais */}
       <TransactionModal
@@ -1000,7 +1191,7 @@ export default function App() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl ring-1 ring-white/10 dark:bg-teal-600">
+        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl ring-1 ring-white/10 dark:bg-blue-600">
           {toast}
         </div>
       )}
