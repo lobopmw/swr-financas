@@ -642,15 +642,11 @@ export default function App() {
     )
   }
 
-  const firstName = useMemo(() => {
-    const rawName = authSession?.profile?.fullName?.trim()
-    if (rawName) {
-      return rawName.split(/\s+/)[0]
-    }
-    const emailPrefix = authSession?.email?.split('@')[0] ?? 'Usuário'
-    return emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1)
-  }, [authSession])
-
+  const rawName = authSession?.profile?.fullName?.trim()
+  const emailPrefix = authSession?.email?.split('@')[0] ?? 'Usuário'
+  const firstName = rawName
+    ? rawName.split(/\s+/)[0]
+    : emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1)
   const userInitial = firstName.charAt(0).toUpperCase()
 
   return (
