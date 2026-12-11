@@ -24,6 +24,7 @@ import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
 import { DueAlertsBanner } from './components/DueAlertsBanner'
 import { PayTransactionModal, type PayConfirmPayload } from './components/PayTransactionModal'
+import { ProfileModal } from './components/ProfileModal'
 import { SummaryCards } from './components/SummaryCards'
 import { SwrLogo } from './components/SwrLogo'
 import { TransactionList, type ListFilter } from './components/TransactionList'
@@ -31,11 +32,13 @@ import { TransactionModal } from './components/TransactionModal'
 import {
   exportBackupJson,
   exportMonthCsv,
+  loadAvatar,
   loadCategories,
   loadTheme,
   loadTransactions,
   loadWebAlertsEnabled,
   parseBackupJson,
+  saveAvatar,
   saveCategories,
   saveTheme,
   saveTransactions,
@@ -46,6 +49,7 @@ import {
   fetchMyProfile,
   getStoredAuthSession,
   signOutAccount,
+  updateMyFullName,
   uploadFinanceCloudBackup,
   type AuthSession,
 } from './services/supabaseService'
@@ -66,6 +70,8 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false)
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string>(loadAvatar)
 
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey)
   const [categories, setCategories] = useState<Category[]>(loadCategories)
@@ -143,10 +149,18 @@ export default function App() {
           skipNextAutoUploadRef.current = true
           setCategories(res.payload.categories)
           setTransactions(res.payload.transactions)
+          if (res.payload.avatarDataUrl !== undefined) {
+            setAvatarDataUrl(res.payload.avatarDataUrl)
+          }
           setSyncStatus('synced')
         } else {
           // Primeira vez na nuvem: envia os dados atuais para o Supabase
-          return uploadFinanceCloudBackup(authSession, categories, transactions).then(() => {
+          return uploadFinanceCloudBackup(
+            authSession,
+            categories,
+            transactions,
+            avatarDataUrl,
+          ).then(() => {
             setSyncStatus('synced')
           })
         }
@@ -168,6 +182,10 @@ export default function App() {
   }, [categories])
 
   useEffect(() => {
+    saveAvatar(avatarDataUrl)
+  }, [avatarDataUrl])
+
+  useEffect(() => {
     if (!isAuthorized || !authSession || !initialCloudPullDoneRef.current) return
     if (skipNextAutoUploadRef.current) {
       skipNextAutoUploadRef.current = false
@@ -177,7 +195,7 @@ export default function App() {
     const timer = window.setTimeout(() => {
       setSyncStatus('syncing')
       setSyncError(null)
-      uploadFinanceCloudBackup(authSession, categories, transactions)
+      uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl)
         .then(() => setSyncStatus('synced'))
         .catch((err) => {
           setSyncStatus('error')
@@ -186,7 +204,7 @@ export default function App() {
     }, 1200)
 
     return () => window.clearTimeout(timer)
-  }, [categories, transactions, isAuthorized, authSession])
+  }, [categories, transactions, avatarDataUrl, isAuthorized, authSession])
 
   useEffect(() => {
     saveWebAlertsEnabled(webAlertsEnabled)
@@ -197,7 +215,7 @@ export default function App() {
     setSyncStatus('syncing')
     setSyncError(null)
     try {
-      await uploadFinanceCloudBackup(authSession, categories, transactions)
+      await uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl)
       setSyncStatus('synced')
       showToast('Dados sincronizados no Supabase!')
     } catch (err) {
@@ -206,6 +224,14 @@ export default function App() {
       setSyncError(msg)
       showToast(msg)
     }
+  }
+
+  async function handleSaveProfile(fullName: string, nextAvatar: string) {
+    if (!authSession) return
+    const updatedProfile = await updateMyFullName(authSession, fullName)
+    setAuthSession((prev) => (prev ? { ...prev, profile: updatedProfile } : null))
+    setAvatarDataUrl(nextAvatar)
+    showToast('Perfil atualizado!')
   }
 
   async function handleSignOut() {
@@ -616,6 +642,17 @@ export default function App() {
     )
   }
 
+  const firstName = useMemo(() => {
+    const rawName = authSession?.profile?.fullName?.trim()
+    if (rawName) {
+      return rawName.split(/\s+/)[0]
+    }
+    const emailPrefix = authSession?.email?.split('@')[0] ?? 'Usuário'
+    return emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1)
+  }, [authSession])
+
+  const userInitial = firstName.charAt(0).toUpperCase()
+
   return (
     <div className="min-h-screen bg-slate-50 pb-16 transition-colors dark:bg-slate-950">
       {/* Cabeçalho profissional em tela completa */}
@@ -749,6 +786,29 @@ export default function App() {
               aria-label="Sair"
             >
               <LogOut className="h-4 w-4" />
+            </button>
+
+            {/* Avatar + Primeiro nome do usuário logado */}
+            <button
+              type="button"
+              onClick={() => setIsProfileModalOpen(true)}
+              title="Meu perfil (trocar foto ou nome)"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-3 text-left transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
+            >
+              {avatarDataUrl ? (
+                <img
+                  src={avatarDataUrl}
+                  alt={firstName}
+                  className="h-7 w-7 rounded-full object-cover ring-1 ring-teal-500/50"
+                />
+              ) : (
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-blue-700 text-xs font-bold text-white">
+                  {userInitial}
+                </span>
+              )}
+              <span className="max-w-[96px] truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                {firstName}
+              </span>
             </button>
 
             <button
@@ -926,11 +986,20 @@ export default function App() {
       />
 
       {authSession && (
-        <AdminUsersModal
-          isOpen={isAdminModalOpen}
-          session={authSession}
-          onClose={() => setIsAdminModalOpen(false)}
-        />
+        <>
+          <AdminUsersModal
+            isOpen={isAdminModalOpen}
+            session={authSession}
+            onClose={() => setIsAdminModalOpen(false)}
+          />
+          <ProfileModal
+            isOpen={isProfileModalOpen}
+            session={authSession}
+            avatarDataUrl={avatarDataUrl}
+            onClose={() => setIsProfileModalOpen(false)}
+            onSaveProfile={handleSaveProfile}
+          />
+        </>
       )}
 
       {/* Toast */}

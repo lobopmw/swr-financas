@@ -6,6 +6,7 @@ const TRANSACTIONS_KEY = 'swr_financas_transactions_v2'
 const CATEGORIES_KEY = 'swr_financas_categories_v2'
 const THEME_KEY = 'swr_financas_theme_v1'
 const NOTIFY_KEY = 'swr_financas_web_alerts_v1'
+const AVATAR_KEY = 'swr_financas_avatar_v1'
 
 export function loadCategories(): Category[] {
   try {
@@ -63,6 +64,22 @@ export function loadWebAlertsEnabled(): boolean {
 
 export function saveWebAlertsEnabled(enabled: boolean): void {
   localStorage.setItem(NOTIFY_KEY, String(enabled))
+}
+
+export function loadAvatar(): string {
+  try {
+    return localStorage.getItem(AVATAR_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveAvatar(dataUrl: string): void {
+  if (dataUrl) {
+    localStorage.setItem(AVATAR_KEY, dataUrl)
+  } else {
+    localStorage.removeItem(AVATAR_KEY)
+  }
 }
 
 export function exportMonthCsv(

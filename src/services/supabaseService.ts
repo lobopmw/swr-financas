@@ -30,6 +30,7 @@ export interface FinanceCloudPayload {
   updatedAt: string
   categories: Category[]
   transactions: Transaction[]
+  avatarDataUrl?: string
 }
 
 function baseHeaders(accessToken?: string): Record<string, string> {
@@ -310,12 +311,43 @@ export async function adminUpdateUserAccess(
   }
 }
 
+export async function updateMyFullName(
+  session: AuthSession,
+  fullName: string,
+): Promise<UserProfile | null> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const cleanName = fullName.trim()
+  const resp = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(fresh.userId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        ...baseHeaders(fresh.accessToken),
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        full_name: cleanName,
+        updated_at: new Date().toISOString(),
+      }),
+    },
+  )
+  if (!resp.ok) {
+    throw new Error(await parseError(resp, 'Não foi possível atualizar seu nome.'))
+  }
+  const updatedProfile: UserProfile | null = fresh.profile
+    ? { ...fresh.profile, fullName: cleanName }
+    : null
+  saveAuthSession({ ...fresh, profile: updatedProfile })
+  return updatedProfile
+}
+
 // --- Sincronização de Finanças na Nuvem (public.finance_backups) ---
 
 export async function uploadFinanceCloudBackup(
   session: AuthSession,
   categories: Category[],
   transactions: Transaction[],
+  avatarDataUrl?: string,
 ): Promise<{ syncedAt: string }> {
   const fresh = await refreshAccessTokenIfNeeded(session)
   const nowIso = new Date().toISOString()
@@ -324,6 +356,7 @@ export async function uploadFinanceCloudBackup(
     updatedAt: nowIso,
     categories,
     transactions,
+    avatarDataUrl: avatarDataUrl || undefined,
   }
 
   const resp = await fetch(
