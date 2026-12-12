@@ -79,6 +79,7 @@ import {
   getCurrentMonthKey,
   getDueInfo,
   getRemainingAmount,
+  getTransactionMonthKey,
   moveDateToMonth,
   shiftMonthKey,
 } from './utils/format'
@@ -279,7 +280,7 @@ export default function App() {
   }
 
   const monthTransactions = useMemo(
-    () => transactions.filter((t) => t.date.startsWith(monthKey)),
+    () => transactions.filter((t) => getTransactionMonthKey(t) === monthKey),
     [transactions, monthKey],
   )
 
@@ -816,6 +817,27 @@ export default function App() {
       ),
     )
     showToast('Lançamento marcado como pendente novamente.')
+  }
+
+  function handleDeferToNextMonth(id: string) {
+    const target = transactions.find((t) => t.id === id)
+    if (!target) return
+    const currentPanelMonth = getTransactionMonthKey(target)
+    const nextMonth = shiftMonthKey(currentPanelMonth, 1)
+
+    const nextTransactions = transactions.map((t) =>
+      t.id === id ? { ...t, budgetMonth: nextMonth } : t,
+    )
+    setTransactions(nextTransactions)
+
+    if (authSession) {
+      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, cardItems)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
+    }
+    showToast(
+      `"${target.description}" movida para ${formatMonthLabel(nextMonth)} mantendo o vencimento original.`,
+    )
   }
 
   function handleDeleteTransaction(id: string) {
@@ -1602,6 +1624,7 @@ export default function App() {
                     selectedCategoryId={selectedCategoryId}
                     onClearCategoryFilter={() => setSelectedCategoryId(null)}
                     onPayClick={(tx) => setPayingTransaction(tx)}
+                    onDeferToNextMonth={handleDeferToNextMonth}
                     onReopenStatus={handleReopenStatus}
                     onEdit={(tx) => {
                       setEditingTransaction(tx)

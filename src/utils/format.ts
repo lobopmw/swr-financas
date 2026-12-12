@@ -135,3 +135,10 @@ export function getRemainingAmount(tx: Transaction): number {
   const paid = tx.paidAmount ?? 0
   return Math.max(Math.round((tx.amount - paid) * 100) / 100, 0)
 }
+
+export function getTransactionMonthKey(tx: Transaction): string {
+  if (tx.budgetMonth && /^\d{4}-\d{2}$/.test(tx.budgetMonth)) {
+    return tx.budgetMonth
+  }
+  return tx.date.slice(0, 7)
+}

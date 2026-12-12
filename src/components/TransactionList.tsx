@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  CalendarArrowUp,
   CalendarX2,
   CheckCircle2,
   Clock,
@@ -13,8 +14,10 @@ import type { Category, Transaction } from '../types/finance'
 import {
   formatCurrency,
   formatDayWithWeekday,
+  formatShortDate,
   getDueInfo,
   getRemainingAmount,
+  getTransactionMonthKey,
 } from '../utils/format'
 
 export type ListFilter = 'all' | 'expense' | 'income' | 'pending'
@@ -27,6 +30,7 @@ interface TransactionListProps {
   selectedCategoryId: string | null
   onClearCategoryFilter: () => void
   onPayClick: (transaction: Transaction) => void
+  onDeferToNextMonth: (id: string) => void
   onReopenStatus: (id: string) => void
   onEdit: (transaction: Transaction) => void
   onDelete: (id: string) => void
@@ -40,6 +44,7 @@ export function TransactionList({
   selectedCategoryId,
   onClearCategoryFilter,
   onPayClick,
+  onDeferToNextMonth,
   onReopenStatus,
   onEdit,
   onDelete,
@@ -130,6 +135,8 @@ export function TransactionList({
             const due = getDueInfo(item)
             const remaining = getRemainingAmount(item)
             const isPartial = !isPaid && (item.paidAmount ?? 0) > 0
+            const isDeferredFromOtherMonth =
+              getTransactionMonthKey(item) !== item.date.slice(0, 7)
 
             const statusBadge = () => {
               if (due.state === 'paid') {
@@ -209,8 +216,15 @@ export function TransactionList({
 
                       <span className="text-slate-400">·</span>
                       <span className="text-slate-500 dark:text-slate-400">
-                        {formatDayWithWeekday(item.date)}
+                        {isDeferredFromOtherMonth
+                          ? `Venc. ${formatShortDate(item.date)}`
+                          : formatDayWithWeekday(item.date)}
                       </span>
+                      {isDeferredFromOtherMonth && (
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+                          Adiada
+                        </span>
+                      )}
 
                       {!isPaid && (
                         <>
@@ -260,13 +274,24 @@ export function TransactionList({
 
                   <div className="flex items-center gap-1">
                     {!isPaid ? (
-                      <button
-                        type="button"
-                        onClick={() => onPayClick(item)}
-                        className="rounded-lg bg-teal-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-teal-700"
-                      >
-                        Efetivar
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onPayClick(item)}
+                          className="rounded-lg bg-teal-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-teal-700"
+                        >
+                          Efetivar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeferToNextMonth(item.id)}
+                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-amber-500/15 hover:text-amber-500"
+                          title="Adiar para o próximo mês (mantém a data de vencimento original)"
+                          aria-label={`Adiar ${item.description} para o próximo mês`}
+                        >
+                          <CalendarArrowUp className="h-4 w-4" />
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"

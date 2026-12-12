@@ -25,6 +25,7 @@ export function TransactionModal({
   const [description, setDescription] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [date, setDate] = useState(defaultDateForMonth(monthKey))
+  const [budgetMonth, setBudgetMonth] = useState(monthKey)
   const [status, setStatus] = useState<TransactionStatus>('pending')
   const [isFixed, setIsFixed] = useState(false)
   const [isCreditCard, setIsCreditCard] = useState(false)
@@ -42,6 +43,7 @@ export function TransactionModal({
       setDescription(editingTransaction.description)
       setCategoryId(editingTransaction.categoryId)
       setDate(editingTransaction.date)
+      setBudgetMonth(editingTransaction.budgetMonth || editingTransaction.date.slice(0, 7))
       setStatus(editingTransaction.status)
       setIsFixed(editingTransaction.isFixed)
       setIsCreditCard(Boolean(editingTransaction.isCreditCard))
@@ -53,6 +55,7 @@ export function TransactionModal({
       const firstExpenseCat = categories.find((c) => c.type === 'expense' && c.active)
       setCategoryId(firstExpenseCat?.id ?? '')
       setDate(defaultDateForMonth(monthKey))
+      setBudgetMonth(monthKey)
       setStatus('pending')
       setIsFixed(false)
       setIsCreditCard(false)
@@ -100,6 +103,7 @@ export function TransactionModal({
         description: description.trim(),
         categoryId,
         date,
+        budgetMonth: budgetMonth && budgetMonth !== date.slice(0, 7) ? budgetMonth : undefined,
         status,
         isFixed,
         isCreditCard: type === 'expense' ? isCreditCard : false,
@@ -180,15 +184,37 @@ export function TransactionModal({
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
-                Data de vencimento
+                Data de vencimento real
               </label>
               <input
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => {
+                  const nextDate = e.target.value
+                  // Se o mês no painel acompanhava o vencimento, acompanha; se era adiado, preserva
+                  if (budgetMonth === date.slice(0, 7) && nextDate.length >= 7) {
+                    setBudgetMonth(nextDate.slice(0, 7))
+                  }
+                  setDate(nextDate)
+                }}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Mês no Painel (mês em que será paga)
+            </label>
+            <input
+              type="month"
+              value={budgetMonth}
+              onChange={(e) => setBudgetMonth(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Use um mês diferente do vencimento para contas atrasadas que serão pagas no mês seguinte.
+            </p>
           </div>
 
           <div>

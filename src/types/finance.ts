@@ -33,7 +33,8 @@ export interface Transaction {
   amount: number
   description: string
   categoryId: string
-  date: string // Data de vencimento (YYYY-MM-DD)
+  date: string // Data de vencimento real (YYYY-MM-DD)
+  budgetMonth?: string // Mês em que aparece no Painel (YYYY-MM) quando adiada para outro mês
   status: TransactionStatus
   isFixed: boolean
   paidAt?: string // Data efetiva do pagamento (YYYY-MM-DD)
