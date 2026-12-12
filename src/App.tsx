@@ -24,6 +24,7 @@ import {
   ShoppingCart,
   Sparkles,
   Sun,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react'
@@ -302,20 +303,6 @@ export default function App() {
       .map(([mk, count]) => ({ monthKey: mk, count }))
       .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
   }, [cardItems, monthKey])
-
-  // Detecta meses no Painel com muitas despesas não-fixas importadas (ex: fatura importada por engano no Painel)
-  const misplacedMonthsInPanel = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const t of transactions) {
-      if (t.type !== 'expense' || t.isFixed) continue
-      const mk = t.date.slice(0, 7)
-      counts.set(mk, (counts.get(mk) ?? 0) + 1)
-    }
-    return Array.from(counts.entries())
-      .filter(([, count]) => count >= 5)
-      .map(([mk, count]) => ({ monthKey: mk, count }))
-      .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
-  }, [transactions])
 
   const alertTransactions = useMemo(() => {
     return transactions
@@ -611,6 +598,35 @@ export default function App() {
         .catch(() => {})
     }
     showToast('Fatura limpa com sucesso.')
+  }
+
+  function handlePurgeBeforeDecember2026() {
+    const oldTxCount = transactions.filter((t) => t.date < '2026-12-01').length
+    const oldCardCount = cardItems.filter((it) => it.monthKey < '2026-12').length
+    if (oldTxCount === 0 && oldCardCount === 0) {
+      showToast('Não há nenhum lançamento anterior a Dezembro/2026.')
+      return
+    }
+    if (
+      !window.confirm(
+        `Remover permanentemente ${oldTxCount} lançamentos e ${oldCardCount} itens de fatura anteriores a Dezembro de 2026? (Dezembro/2026 e Janeiro/2027 serão mantidos intactos.)`,
+      )
+    ) {
+      return
+    }
+    const nextTransactions = transactions.filter((t) => t.date >= '2026-12-01')
+    const nextCardItems = cardItems.filter((it) => it.monthKey >= '2026-12')
+    setTransactions(nextTransactions)
+    setCardItems(nextCardItems)
+    if (monthKey < '2026-12') {
+      setMonthKey('2026-12')
+    }
+    if (authSession) {
+      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, nextCardItems)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
+    }
+    showToast('Meses antigos limpos e sincronizados no Supabase!')
   }
 
   // Resgate: move todas as despesas não-fixas de um mês do Painel para a tela Fatura do Cartão
@@ -1119,6 +1135,14 @@ export default function App() {
                   <Upload className="h-3.5 w-3.5" />
                   Restaurar backup
                 </button>
+                <button
+                  type="button"
+                  onClick={handlePurgeBeforeDecember2026}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Limpar meses &lt; Dez/2026
+                </button>
               </div>
             )}
           </div>
@@ -1506,12 +1530,10 @@ export default function App() {
               cardTransaction={creditCardsInMonth[0] ?? null}
               items={monthCardItems}
               otherMonthsWithCardItems={otherMonthsWithCardItems}
-              misplacedMonthsInPanel={misplacedMonthsInPanel}
               showAddForm={showCardAddForm}
               onCloseAddForm={() => setShowCardAddForm(false)}
               onPayCard={(tx) => setPayingTransaction(tx)}
               onSelectMonth={(mk) => setMonthKey(mk)}
-              onBringPanelMonthToStatement={handleMovePanelMonthToStatement}
               onAddCardItem={handleAddCardItem}
               onUpdateCardItemCategory={handleUpdateCardItemCategory}
               onDeleteCardItem={handleDeleteCardItem}

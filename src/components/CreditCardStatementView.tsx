@@ -65,12 +65,10 @@ interface CreditCardStatementViewProps {
   cardTransaction: Transaction | null
   items: CreditCardItem[]
   otherMonthsWithCardItems: { monthKey: string; count: number }[]
-  misplacedMonthsInPanel: { monthKey: string; count: number }[]
   showAddForm: boolean
   onCloseAddForm: () => void
   onPayCard: (tx: Transaction) => void
   onSelectMonth: (monthKey: string) => void
-  onBringPanelMonthToStatement: (sourcePanelMonth: string, targetInvoiceMonth: string) => void
   onAddCardItem: (item: Omit<CreditCardItem, 'id' | 'createdAt'>) => void
   onUpdateCardItemCategory: (id: string, categoryId: string) => void
   onDeleteCardItem: (id: string) => void
@@ -84,12 +82,10 @@ export function CreditCardStatementView({
   cardTransaction,
   items,
   otherMonthsWithCardItems,
-  misplacedMonthsInPanel,
   showAddForm,
   onCloseAddForm,
   onPayCard,
   onSelectMonth,
-  onBringPanelMonthToStatement,
   onAddCardItem,
   onUpdateCardItemCategory,
   onDeleteCardItem,
@@ -598,26 +594,6 @@ export function CreditCardStatementView({
                       Abrir fatura de {formatMonthLabel(m.monthKey)} ({m.count} itens)
                     </button>
                   ))}
-                </div>
-              )}
-
-              {items.length === 0 && misplacedMonthsInPanel.length > 0 && (
-                <div className="mx-auto max-w-lg rounded-xl border border-blue-500/30 bg-blue-500/10 p-3.5 text-center">
-                  <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-                    Encontramos compras importadas no Painel que parecem ser de fatura do cartão:
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap justify-center gap-2">
-                    {misplacedMonthsInPanel.map((m) => (
-                      <button
-                        key={m.monthKey}
-                        type="button"
-                        onClick={() => onBringPanelMonthToStatement(m.monthKey, monthKey)}
-                        className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-500"
-                      >
-                        Trazer {m.count} itens de {formatMonthLabel(m.monthKey)} para esta fatura
-                      </button>
-                    ))}
-                  </div>
                 </div>
               )}
             </div>
