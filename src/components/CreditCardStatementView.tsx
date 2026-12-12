@@ -1,9 +1,14 @@
 import {
+  ArrowUpDown,
   CheckCircle2,
   CreditCard,
+  Download,
+  Layers,
+  Receipt,
   RefreshCw,
   Search,
   Trash2,
+  TrendingUp,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Category, CreditCardItem, Transaction } from '../types/finance'
@@ -14,6 +19,45 @@ import {
   formatShortDate,
 } from '../utils/format'
 import { CategoryBreakdown } from './CategoryBreakdown'
+
+type PurchaseFilter = 'all' | 'installments' | 'single'
+type SortMode = 'date_desc' | 'amount_desc' | 'amount_asc' | 'name_asc'
+
+interface InstallmentInfo {
+  current: number
+  total: number
+  label: string
+  remaining: number
+}
+
+function detectInstallment(item: CreditCardItem): InstallmentInfo | null {
+  const source = `${item.installment ?? ''} ${item.description}`
+  // Detecta padrões como "02/06", "2/10", "PARC 03/12", "03 DE 06"
+  const match =
+    source.match(/(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*\/\s*(\d{1,2})\b/i) ??
+    source.match(/(\d{1,2})\s+de\s+(\d{1,2})\b/i)
+
+  if (!match) return null
+  const current = Number(match[1])
+  const total = Number(match[2])
+  // Evita confundir datas como 12/11 (onde total > 1 e current <= total e total <= 48)
+  if (
+    !Number.isInteger(current) ||
+    !Number.isInteger(total) ||
+    total < 2 ||
+    total > 48 ||
+    current < 1 ||
+    current > total
+  ) {
+    return null
+  }
+  return {
+    current,
+    total,
+    label: `${String(current).padStart(2, '0')}/${String(total).padStart(2, '0')}`,
+    remaining: total - current,
+  }
+}
 
 interface CreditCardStatementViewProps {
   monthKey: string
@@ -53,10 +97,16 @@ export function CreditCardStatementView({
   onSyncTotalToMonthly,
 }: CreditCardStatementViewProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
+  const [purchaseFilter, setPurchaseFilter] = useState<PurchaseFilter>('all')
+  const [sortMode, setSortMode] = useState<SortMode>('amount_desc')
   const [searchTerm, setSearchTerm] = useState('')
 
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.type === 'expense' && c.active && c.id !== 'exp-cartao'),
+    [categories],
+  )
+  const categoryNameMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
     [categories],
   )
 
@@ -66,30 +116,83 @@ export function CreditCardStatementView({
   const [newCategoryId, setNewCategoryId] = useState(
     () => expenseCategories[0]?.id ?? 'exp-outros',
   )
+  const [newInstallment, setNewInstallment] = useState('')
 
-  const detailedTotal = useMemo(
-    () => Math.round(items.reduce((sum, it) => sum + it.amount, 0) * 100) / 100,
+  const enrichedItems = useMemo(
+    () =>
+      items.map((item) => ({
+        item,
+        installmentInfo: detectInstallment(item),
+      })),
     [items],
   )
+
+  const stats = useMemo(() => {
+    let total = 0
+    let installmentTotal = 0
+    let installmentCount = 0
+    let singleTotal = 0
+    let singleCount = 0
+    let biggest: CreditCardItem | null = null
+
+    for (const { item, installmentInfo } of enrichedItems) {
+      total += item.amount
+      if (installmentInfo) {
+        installmentTotal += item.amount
+        installmentCount += 1
+      } else {
+        singleTotal += item.amount
+        singleCount += 1
+      }
+      if (!biggest || item.amount > biggest.amount) {
+        biggest = item
+      }
+    }
+
+    const avgTicket = enrichedItems.length > 0 ? total / enrichedItems.length : 0
+    const installmentPct = total > 0 ? Math.round((installmentTotal / total) * 100) : 0
+
+    return {
+      total: Math.round(total * 100) / 100,
+      installmentTotal: Math.round(installmentTotal * 100) / 100,
+      installmentCount,
+      installmentPct,
+      singleTotal: Math.round(singleTotal * 100) / 100,
+      singleCount,
+      biggest,
+      avgTicket,
+    }
+  }, [enrichedItems])
 
   const cardName = cardTransaction?.description || 'Banco do Brasil'
   const panelTotal = cardTransaction?.amount ?? 0
   const hasDifference =
-    items.length > 0 && Math.abs(detailedTotal - panelTotal) > 0.01
+    items.length > 0 && Math.abs(stats.total - panelTotal) > 0.01
 
   const filteredItems = useMemo(() => {
-    return items
-      .filter((it) => {
-        if (selectedCategoryId && it.categoryId !== selectedCategoryId) return false
-        if (searchTerm.trim()) {
-          return it.description.toLowerCase().includes(searchTerm.trim().toLowerCase())
-        }
-        return true
-      })
-      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
-  }, [items, selectedCategoryId, searchTerm])
+    const list = enrichedItems.filter(({ item, installmentInfo }) => {
+      if (selectedCategoryId && item.categoryId !== selectedCategoryId) return false
+      if (purchaseFilter === 'installments' && !installmentInfo) return false
+      if (purchaseFilter === 'single' && installmentInfo) return false
+      if (searchTerm.trim()) {
+        return item.description.toLowerCase().includes(searchTerm.trim().toLowerCase())
+      }
+      return true
+    })
 
-  // Adapta CreditCardItem para o formato aceito pelo CategoryBreakdown (reaproveita o gráfico donut interativo)
+    return list.sort((a, b) => {
+      if (sortMode === 'amount_desc') return b.item.amount - a.item.amount
+      if (sortMode === 'amount_asc') return a.item.amount - b.item.amount
+      if (sortMode === 'name_asc') return a.item.description.localeCompare(b.item.description)
+      return b.item.date.localeCompare(a.item.date) || b.item.createdAt.localeCompare(a.item.createdAt)
+    })
+  }, [enrichedItems, selectedCategoryId, purchaseFilter, searchTerm, sortMode])
+
+  const filteredSubtotal = useMemo(
+    () => Math.round(filteredItems.reduce((s, e) => s + e.item.amount, 0) * 100) / 100,
+    [filteredItems],
+  )
+
   const itemsAsTransactions: Transaction[] = useMemo(
     () =>
       items.map((it) => ({
@@ -118,15 +221,38 @@ export function CreditCardStatementView({
       amount: Math.round(parsed * 100) / 100,
       date: newDate,
       categoryId: newCategoryId,
+      installment: newInstallment.trim() || undefined,
     })
     setNewDesc('')
     setNewAmount('')
+    setNewInstallment('')
     onCloseAddForm()
+  }
+
+  function handleExportCsv() {
+    const header = ['Data', 'Estabelecimento', 'Categoria', 'Parcela', 'Valor']
+    const rows = filteredItems.map(({ item, installmentInfo }) => [
+      item.date,
+      `"${item.description.replace(/"/g, '""')}"`,
+      categoryNameMap.get(item.categoryId) ?? 'Outros',
+      installmentInfo ? installmentInfo.label : 'À vista',
+      item.amount.toFixed(2).replace('.', ','),
+    ])
+    const csv = '\uFEFF' + [header.join(';'), ...rows.map((r) => r.join(';'))].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `fatura-cartao-${monthKey}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
   }
 
   return (
     <div className="space-y-5">
-      {/* Cabeçalho / Resumo da Fatura */}
+      {/* Banner consolidado da Fatura */}
       <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 p-5 text-white shadow-md dark:border-blue-500/25 sm:p-6">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div className="space-y-2">
@@ -154,7 +280,7 @@ export function CreditCardStatementView({
               </span>
               <span>
                 Soma dos {items.length} itens detalhados:{' '}
-                <strong className="text-teal-300">{formatCurrency(detailedTotal)}</strong>
+                <strong className="text-teal-300">{formatCurrency(stats.total)}</strong>
               </span>
             </div>
           </div>
@@ -163,11 +289,11 @@ export function CreditCardStatementView({
             {hasDifference && (
               <button
                 type="button"
-                onClick={() => onSyncTotalToMonthly(detailedTotal)}
+                onClick={() => onSyncTotalToMonthly(stats.total)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Atualizar fatura no Painel ({formatCurrency(detailedTotal)})
+                Atualizar fatura no Painel ({formatCurrency(stats.total)})
               </button>
             )}
 
@@ -185,6 +311,86 @@ export function CreditCardStatementView({
         </div>
       </section>
 
+      {/* 4 Mini KPIs da Fatura */}
+      {items.length > 0 && (
+        <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800/80 dark:bg-[#0d1424]">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>Total detalhado</span>
+              <Receipt className="h-4 w-4 text-blue-500" />
+            </div>
+            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
+              {formatCurrency(stats.total)}
+            </p>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              {items.length} {items.length === 1 ? 'compra lançada' : 'compras lançadas'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setPurchaseFilter((f) => (f === 'installments' ? 'all' : 'installments'))
+            }
+            className={`rounded-2xl border p-4 text-left transition ${
+              purchaseFilter === 'installments'
+                ? 'border-violet-500 bg-violet-500/10 ring-1 ring-violet-500/30'
+                : 'border-slate-200 bg-white hover:border-violet-400/50 dark:border-slate-800/80 dark:bg-[#0d1424]'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>Parceladas</span>
+              <Layers className="h-4 w-4 text-violet-500" />
+            </div>
+            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
+              {formatCurrency(stats.installmentTotal)}
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-violet-500">
+              {stats.installmentCount}{' '}
+              {stats.installmentCount === 1 ? 'parcela' : 'parcelas'} ({stats.installmentPct}% da
+              fatura)
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPurchaseFilter((f) => (f === 'single' ? 'all' : 'single'))}
+            className={`rounded-2xl border p-4 text-left transition ${
+              purchaseFilter === 'single'
+                ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/30'
+                : 'border-slate-200 bg-white hover:border-emerald-400/50 dark:border-slate-800/80 dark:bg-[#0d1424]'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>À vista</span>
+              <CreditCard className="h-4 w-4 text-emerald-500" />
+            </div>
+            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
+              {formatCurrency(stats.singleTotal)}
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-emerald-500">
+              {stats.singleCount} {stats.singleCount === 1 ? 'compra' : 'compras'} (
+              {100 - stats.installmentPct}% da fatura)
+            </p>
+          </button>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800/80 dark:bg-[#0d1424]">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>Maior compra</span>
+              <TrendingUp className="h-4 w-4 text-amber-500" />
+            </div>
+            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
+              {stats.biggest ? formatCurrency(stats.biggest.amount) : '—'}
+            </p>
+            <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+              {stats.biggest
+                ? `${stats.biggest.description} · Média ${formatCurrency(stats.avgTicket)}`
+                : 'Sem compras'}
+            </p>
+          </div>
+        </section>
+      )}
+
       {/* Formulário rápido para adicionar compra no cartão */}
       {showAddForm && (
         <form
@@ -193,11 +399,11 @@ export function CreditCardStatementView({
         >
           <input
             type="text"
-            placeholder="Descrição (ex: Supermercado, Posto, Amazon 2/6)"
+            placeholder="Descrição (ex: Supermercado, Posto, Amazon)"
             value={newDesc}
             onChange={(e) => setNewDesc(e.target.value)}
             required
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-white md:col-span-4"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-white md:col-span-3"
           />
           <input
             type="text"
@@ -207,6 +413,13 @@ export function CreditCardStatementView({
             onChange={(e) => setNewAmount(e.target.value)}
             required
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-white md:col-span-2"
+          />
+          <input
+            type="text"
+            placeholder="Parcela (ex: 2/6)"
+            value={newInstallment}
+            onChange={(e) => setNewInstallment(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-white md:col-span-2"
           />
           <input
             type="date"
@@ -227,9 +440,9 @@ export function CreditCardStatementView({
           </select>
           <button
             type="submit"
-            className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 md:col-span-2"
+            className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 md:col-span-1"
           >
-            Salvar item
+            Salvar
           </button>
         </form>
       )}
@@ -237,53 +450,143 @@ export function CreditCardStatementView({
       {/* Grade principal: Compras detalhadas + Gráfico Donut da Fatura */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800/80 dark:bg-[#0d1424] lg:col-span-7 xl:col-span-8">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                Compras da fatura ({filteredItems.length})
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Estes itens detalham a fatura sem duplicar os gastos do Painel principal
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Buscar compra..."
-                  className="w-48 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-white"
-                />
+          {/* Cabeçalho e barra de filtros da lista */}
+          <div className="mb-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Compras da fatura ({filteredItems.length})
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {filteredItems.length !== items.length
+                    ? `Subtotal filtrado: ${formatCurrency(filteredSubtotal)}`
+                    : 'Detalhamento completo da fatura sem duplicar no Painel'}
+                </p>
               </div>
 
-              {items.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onClearMonthCardItems}
-                  className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-500 hover:bg-rose-500/20"
-                >
-                  Limpar fatura
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {filteredItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#070c18] dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    CSV
+                  </button>
+                )}
+
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onClearMonthCardItems}
+                    className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-500 hover:bg-rose-500/20"
+                  >
+                    Limpar fatura
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Filtros: Tipo (Todas / Parceladas / À vista), Categoria, Ordenação e Busca */}
+            {items.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-[#070c18]">
+                {/* Abas de tipo */}
+                <div className="flex rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
+                  {[
+                    { id: 'all' as const, label: `Todas (${items.length})` },
+                    { id: 'installments' as const, label: `Parceladas (${stats.installmentCount})` },
+                    { id: 'single' as const, label: `À vista (${stats.singleCount})` },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPurchaseFilter(tab.id)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                        purchaseFilter === tab.id
+                          ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Categoria */}
+                <select
+                  value={selectedCategoryId ?? ''}
+                  onChange={(e) => setSelectedCategoryId(e.target.value || null)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#0d1424] dark:text-slate-200"
+                >
+                  <option value="">Todas as categorias</option>
+                  {expenseCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Ordenação */}
+                <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 dark:border-slate-700 dark:bg-[#0d1424]">
+                  <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
+                  <select
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as SortMode)}
+                    className="bg-transparent text-xs font-medium text-slate-700 outline-none dark:text-slate-200"
+                  >
+                    <option value="amount_desc">Maior valor</option>
+                    <option value="date_desc">Mais recentes</option>
+                    <option value="amount_asc">Menor valor</option>
+                    <option value="name_asc">Nome (A–Z)</option>
+                  </select>
+                </div>
+
+                {/* Busca */}
+                <div className="relative min-w-[160px] flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Buscar estabelecimento..."
+                    className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-2.5 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#0d1424] dark:text-white"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {filteredItems.length === 0 ? (
             <div className="space-y-4 rounded-xl border border-dashed border-slate-200 px-4 py-12 text-center dark:border-slate-800">
               <div>
                 <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                  Nenhum gasto detalhado importado para {formatMonthLabel(monthKey)}
+                  {items.length > 0
+                    ? 'Nenhuma compra corresponde aos filtros selecionados'
+                    : `Nenhum gasto detalhado importado para ${formatMonthLabel(monthKey)}`}
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  Use &ldquo;Importar Extrato / PDF&rdquo; na barra lateral para importar sua fatura
-                  ou clique em &ldquo;Adicionar compra&rdquo; no topo.
+                  {items.length > 0
+                    ? 'Tente limpar a busca ou trocar o filtro de categoria/parceladas.'
+                    : 'Use "Importar Extrato / PDF" na barra lateral para importar sua fatura ou clique em "Adicionar compra" no topo.'}
                 </p>
               </div>
 
-              {otherMonthsWithCardItems.length > 0 && (
+              {items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategoryId(null)
+                    setPurchaseFilter('all')
+                    setSearchTerm('')
+                  }}
+                  className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+                >
+                  Limpar filtros
+                </button>
+              )}
+
+              {items.length === 0 && otherMonthsWithCardItems.length > 0 && (
                 <div className="flex flex-wrap justify-center gap-2 pt-1">
                   {otherMonthsWithCardItems.map((m) => (
                     <button
@@ -298,7 +601,7 @@ export function CreditCardStatementView({
                 </div>
               )}
 
-              {misplacedMonthsInPanel.length > 0 && (
+              {items.length === 0 && misplacedMonthsInPanel.length > 0 && (
                 <div className="mx-auto max-w-lg rounded-xl border border-blue-500/30 bg-blue-500/10 p-3.5 text-center">
                   <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">
                     Encontramos compras importadas no Painel que parecem ser de fatura do cartão:
@@ -320,18 +623,28 @@ export function CreditCardStatementView({
             </div>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {filteredItems.map((item) => (
+              {filteredItems.map(({ item, installmentInfo }) => (
                 <li
                   key={item.id}
                   className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                      {item.description}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                        {item.description}
+                      </p>
+                      {installmentInfo && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold text-violet-600 dark:text-violet-300">
+                          <Layers className="h-2.5 w-2.5" />
+                          Parcela {installmentInfo.label}
+                          {installmentInfo.remaining > 0
+                            ? ` · faltam ${installmentInfo.remaining}`
+                            : ' · última'}
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                       Compra em {formatShortDate(item.date)}
-                      {item.installment ? ` · Parcela ${item.installment}` : ''}
                     </p>
                   </div>
 
