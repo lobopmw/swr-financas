@@ -1,0 +1,217 @@
+import type { Category } from '../types/finance'
+import { inferFinanceCategoryId, type ParsedImportItem } from './importParser'
+
+const GEMINI_API_KEY_STORAGE = 'swr_financas_gemini_api_key_v1'
+const GEMINI_MODEL = 'gemini-2.5-flash'
+const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
+
+export function loadGeminiApiKey(): string {
+  try {
+    return (localStorage.getItem(GEMINI_API_KEY_STORAGE) ?? '').trim()
+  } catch {
+    return ''
+  }
+}
+
+export function saveGeminiApiKey(key: string): void {
+  const clean = key.trim()
+  if (clean) localStorage.setItem(GEMINI_API_KEY_STORAGE, clean)
+  else localStorage.removeItem(GEMINI_API_KEY_STORAGE)
+}
+
+function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'))
+    reader.onload = () => {
+      const result = String(reader.result ?? '')
+      const commaIdx = result.indexOf(',')
+      const base64 = commaIdx >= 0 ? result.slice(commaIdx + 1) : result
+      resolve({ base64, mimeType: file.type || 'application/octet-stream' })
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+async function callGemini(parts: unknown[], schema: unknown) {
+  const apiKey = loadGeminiApiKey()
+  if (!apiKey) {
+    throw new Error(
+      'Chave da Gemini API não configurada. Abra "Configurações (IA)" na barra lateral para inserir sua API Key.',
+    )
+  }
+
+  const resp = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: schema,
+      },
+    }),
+  })
+
+  if (!resp.ok) {
+    let detail = `Erro HTTP ${resp.status}`
+    try {
+      const err = await resp.json()
+      if (err?.error?.message) detail = err.error.message
+    } catch {
+      // ignore
+    }
+    if (resp.status === 400 || resp.status === 403) {
+      throw new Error(`Chave da Gemini API inválida ou sem permissão (${detail}).`)
+    }
+    throw new Error(`Falha na análise com IA: ${detail}`)
+  }
+
+  const data = await resp.json()
+  const rawText: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text
+  if (!rawText) throw new Error('A IA não retornou dados legíveis deste documento.')
+  return JSON.parse(rawText)
+}
+
+export async function extractTransactionsFromDocument(
+  file: File,
+  categories: Category[],
+): Promise<ParsedImportItem[]> {
+  const { base64, mimeType } = await fileToBase64(file)
+  const catList = categories
+    .filter((c) => c.active)
+    .map((c) => `${c.id} (${c.name} - ${c.type === 'income' ? 'Ganho' : 'Despesa'})`)
+    .join(', ')
+
+  const prompt = [
+    'Você é um assistente financeiro brasileiro especializado em ler extratos bancários, faturas de cartão de crédito, boletos e comprovantes.',
+    'Analise o arquivo enviado (PDF ou imagem) e extraia os lançamentos financeiros.',
+    'Se for um boleto único ou comprovante único, retorne 1 item com a data de vencimento (ou data do pagamento), valor e descrição clara.',
+    'Se for uma fatura de cartão ou extrato bancário, extraia os lançamentos individuais (ignorando linhas de saldo anterior, total da fatura ou pagamento da fatura anterior).',
+    `Escolha o categoryId mais adequado entre: ${catList}.`,
+    'Use date no formato YYYY-MM-DD, amount como número positivo em reais, type como "expense" ou "income", status como "pending" para boletos a vencer ou "paid" para comprovantes/extratos já pagos.',
+  ].join('\n')
+
+  const parsed = await callGemini(
+    [
+      { text: prompt },
+      { inline_data: { mime_type: mimeType, data: base64 } },
+    ],
+    {
+      type: 'OBJECT',
+      properties: {
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              description: { type: 'STRING' },
+              amount: { type: 'NUMBER' },
+              date: { type: 'STRING' },
+              type: { type: 'STRING', enum: ['expense', 'income'] },
+              categoryId: { type: 'STRING' },
+              status: { type: 'STRING', enum: ['paid', 'pending'] },
+            },
+            required: ['description', 'amount', 'date', 'type', 'categoryId', 'status'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  )
+
+  const validCategoryIds = new Set(categories.map((c) => c.id))
+  const rawItems = Array.isArray(parsed?.items) ? parsed.items : []
+
+  return rawItems
+    .filter(
+      (it: Partial<ParsedImportItem>) =>
+        typeof it.description === 'string' &&
+        it.description.trim().length > 0 &&
+        typeof it.amount === 'number' &&
+        Number.isFinite(it.amount) &&
+        it.amount > 0,
+    )
+    .map((it: ParsedImportItem, idx: number) => {
+      const type = it.type === 'income' ? 'income' : 'expense'
+      const categoryId = validCategoryIds.has(it.categoryId)
+        ? it.categoryId
+        : inferFinanceCategoryId(it.description, type, categories)
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(it.date)
+        ? it.date
+        : new Date().toISOString().slice(0, 10)
+
+      return {
+        tempId: `ai-${idx}-${Date.now()}`,
+        type,
+        amount: Math.round(Math.abs(it.amount) * 100) / 100,
+        description: it.description.trim(),
+        date,
+        categoryId,
+        status: it.status === 'pending' ? 'pending' : 'paid',
+      }
+    })
+}
+
+export async function refineCategoriesWithGemini(
+  items: ParsedImportItem[],
+  categories: Category[],
+): Promise<ParsedImportItem[]> {
+  if (!loadGeminiApiKey() || items.length === 0) return items
+
+  const catList = categories
+    .filter((c) => c.active)
+    .map((c) => `${c.id}: ${c.name} (${c.type})`)
+    .join('\n')
+
+  const compactInput = items.slice(0, 80).map((it) => ({
+    tempId: it.tempId,
+    description: it.description,
+    type: it.type,
+    amount: it.amount,
+  }))
+
+  const prompt = [
+    'Classifique cada lançamento bancário brasileiro na categoria mais adequada.',
+    'Categorias disponíveis:',
+    catList,
+    'Lançamentos:',
+    JSON.stringify(compactInput),
+  ].join('\n')
+
+  try {
+    const parsed = await callGemini([{ text: prompt }], {
+      type: 'OBJECT',
+      properties: {
+        classifications: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              tempId: { type: 'STRING' },
+              categoryId: { type: 'STRING' },
+            },
+            required: ['tempId', 'categoryId'],
+          },
+        },
+      },
+      required: ['classifications'],
+    })
+
+    const validIds = new Set(categories.map((c) => c.id))
+    const map = new Map<string, string>()
+    for (const c of parsed?.classifications ?? []) {
+      if (c?.tempId && validIds.has(c?.categoryId)) {
+        map.set(c.tempId, c.categoryId)
+      }
+    }
+
+    return items.map((it) => ({
+      ...it,
+      categoryId: map.get(it.tempId) ?? it.categoryId,
+    }))
+  } catch {
+    return items
+  }
+}

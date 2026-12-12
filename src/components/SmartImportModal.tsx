@@ -1,0 +1,490 @@
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
+  KeyRound,
+  Loader2,
+  Sparkles,
+  UploadCloud,
+  X,
+} from 'lucide-react'
+import { useRef, useState } from 'react'
+import {
+  extractTransactionsFromDocument,
+  loadGeminiApiKey,
+  refineCategoriesWithGemini,
+} from '../services/geminiService'
+import {
+  parseCsvContent,
+  parseOfxContent,
+  type ParsedImportItem,
+} from '../services/importParser'
+import type { Category, Transaction } from '../types/finance'
+import { formatCurrency } from '../utils/format'
+
+interface ReviewRow extends ParsedImportItem {
+  selected: boolean
+  isPossibleDuplicate: boolean
+}
+
+interface SmartImportModalProps {
+  isOpen: boolean
+  categories: Category[]
+  existingTransactions: Transaction[]
+  onClose: () => void
+  onOpenSettings: () => void
+  onImportConfirm: (items: Omit<Transaction, 'id' | 'createdAt'>[]) => void
+}
+
+function checkPossibleDuplicate(
+  item: ParsedImportItem,
+  existing: Transaction[],
+): boolean {
+  const itemMonth = item.date.slice(0, 7)
+  const normDesc = item.description.toLowerCase().trim()
+
+  return existing.some((ex) => {
+    const sameAmount = Math.abs(ex.amount - item.amount) < 0.02
+    if (!sameAmount) return false
+    if (ex.date === item.date) return true
+    const sameMonth = ex.date.slice(0, 7) === itemMonth
+    const exDesc = ex.description.toLowerCase().trim()
+    return sameMonth && (exDesc.includes(normDesc.slice(0, 8)) || normDesc.includes(exDesc.slice(0, 8)))
+  })
+}
+
+export function SmartImportModal({
+  isOpen,
+  categories,
+  existingTransactions,
+  onClose,
+  onOpenSettings,
+  onImportConfirm,
+}: SmartImportModalProps) {
+  const [rows, setRows] = useState<ReviewRow[]>([])
+  const [loading, setLoading] = useState(false)
+  const [loadingMsg, setLoadingMsg] = useState('')
+  const [error, setError] = useState('')
+  const [sourceName, setSourceName] = useState('')
+  const [isDragging, setIsDragging] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  if (!isOpen) return null
+
+  const hasApiKey = Boolean(loadGeminiApiKey())
+  const selectedRows = rows.filter((r) => r.selected)
+
+  async function processFile(file: File) {
+    setLoading(true)
+    setError('')
+    setSourceName(file.name)
+    setRows([])
+
+    try {
+      const lowerName = file.name.toLowerCase()
+      const isOfx = lowerName.endsWith('.ofx')
+      const isCsv = lowerName.endsWith('.csv') || lowerName.endsWith('.txt')
+      const isPdfOrImage =
+        lowerName.endsWith('.pdf') ||
+        file.type === 'application/pdf' ||
+        file.type.startsWith('image/')
+
+      let parsed: ParsedImportItem[] = []
+
+      if (isOfx) {
+        setLoadingMsg('Lendo arquivo OFX bancário...')
+        const text = await file.text()
+        parsed = parseOfxContent(text, categories)
+        if (parsed.length > 0 && hasApiKey) {
+          setLoadingMsg('Refinando categorias com Gemini IA...')
+          parsed = await refineCategoriesWithGemini(parsed, categories)
+        }
+      } else if (isCsv) {
+        setLoadingMsg('Lendo planilha CSV...')
+        const text = await file.text()
+        parsed = parseCsvContent(text, categories)
+        if (parsed.length > 0 && hasApiKey) {
+          setLoadingMsg('Refinando categorias com Gemini IA...')
+          parsed = await refineCategoriesWithGemini(parsed, categories)
+        }
+      } else if (isPdfOrImage) {
+        if (!hasApiKey) {
+          throw new Error(
+            'Para ler PDF de fatura/extrato ou foto de boleto, configure sua Gemini API Key primeiro.',
+          )
+        }
+        setLoadingMsg(
+          lowerName.endsWith('.pdf')
+            ? 'Extraindo lançamentos do PDF com Gemini IA...'
+            : 'Lendo boleto/comprovante com Gemini IA...',
+        )
+        parsed = await extractTransactionsFromDocument(file, categories)
+      } else {
+        throw new Error(
+          'Formato não suportado. Envie um arquivo .OFX, .CSV, .PDF ou imagem (PNG/JPG).',
+        )
+      }
+
+      if (parsed.length === 0) {
+        throw new Error(
+          'Nenhum lançamento financeiro foi encontrado neste arquivo. Verifique se o documento contém valores e datas legíveis.',
+        )
+      }
+
+      const reviewRows: ReviewRow[] = parsed.map((item) => {
+        const dup = checkPossibleDuplicate(item, existingTransactions)
+        return {
+          ...item,
+          isPossibleDuplicate: dup,
+          selected: !dup,
+        }
+      })
+      setRows(reviewRows)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao processar arquivo.')
+    } finally {
+      setLoading(false)
+      setLoadingMsg('')
+    }
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (file) processFile(file)
+    e.target.value = ''
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault()
+    setIsDragging(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file) processFile(file)
+  }
+
+  function updateRow(tempId: string, patch: Partial<ReviewRow>) {
+    setRows((prev) => prev.map((r) => (r.tempId === tempId ? { ...r, ...patch } : r)))
+  }
+
+  function handleConfirmImport() {
+    if (selectedRows.length === 0) return
+    const payload: Omit<Transaction, 'id' | 'createdAt'>[] = selectedRows.map((r) => ({
+      type: r.type,
+      amount: r.amount,
+      description: r.description.trim() || 'Lançamento importado',
+      categoryId: r.categoryId,
+      date: r.date,
+      status: r.status,
+      paidAt: r.status === 'paid' ? r.date : undefined,
+      isFixed: false,
+      isCreditCard: r.categoryId === 'exp-cartao',
+    }))
+    onImportConfirm(payload)
+    setRows([])
+    setSourceName('')
+    onClose()
+  }
+
+  function handleResetAndClose() {
+    setRows([])
+    setError('')
+    setSourceName('')
+    onClose()
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+      onClick={handleResetAndClose}
+    >
+      <div
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-t-2xl bg-white shadow-2xl dark:border dark:border-slate-800 dark:bg-[#0d1424] sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Cabeçalho */}
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Importador Inteligente (Extrato, Fatura e Boletos)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Envie .OFX, .CSV, .PDF do banco ou foto de boleto — revise e importe com 1 clique
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleResetAndClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Corpo */}
+        <div className="flex-1 space-y-4 overflow-y-auto p-6">
+          {/* Status da Gemini API Key */}
+          {!hasApiKey && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-300">
+              <span>
+                <strong>OFX e CSV</strong> já funcionam sem API Key. Para ler{' '}
+                <strong>PDFs de fatura</strong> e <strong>fotos de boletos</strong>, configure sua
+                Gemini API Key.
+              </span>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Configurar API Key
+              </button>
+            </div>
+          )}
+
+          {/* Área de upload */}
+          {rows.length === 0 && !loading && (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault()
+                setIsDragging(true)
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition ${
+                isDragging
+                  ? 'border-blue-500 bg-blue-500/10'
+                  : 'border-slate-300 bg-slate-50/70 hover:border-blue-400 hover:bg-slate-100/70 dark:border-slate-700 dark:bg-[#070c18] dark:hover:border-blue-500/60'
+              }`}
+            >
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-500">
+                <UploadCloud className="h-7 w-7" />
+              </span>
+              <p className="mt-4 text-sm font-bold text-slate-900 dark:text-white">
+                Arraste o arquivo aqui ou clique para escolher
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Compatível com Banco do Brasil, Nubank, Itaú, Bradesco, Caixa e outros
+              </p>
+
+              <div className="mt-5 flex flex-wrap justify-center gap-2 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-emerald-600 dark:text-emerald-400">
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  OFX / CSV
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-3 py-1 text-indigo-600 dark:text-indigo-400">
+                  <FileText className="h-3.5 w-3.5" />
+                  PDF Fatura / Extrato (IA)
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-3 py-1 text-violet-600 dark:text-violet-400">
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  Foto de Boleto (IA)
+                </span>
+              </div>
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".ofx,.csv,.txt,.pdf,image/*"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+
+          {/* Loading */}
+          {loading && (
+            <div className="flex flex-col items-center justify-center py-14 text-center">
+              <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
+              <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
+                {loadingMsg || 'Processando documento...'}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">{sourceName}</p>
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-500">
+              {error}
+            </div>
+          )}
+
+          {/* Tabela de revisão */}
+          {rows.length > 0 && !loading && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {rows.length} {rows.length === 1 ? 'lançamento encontrado' : 'lançamentos encontrados'} em{' '}
+                    <span className="text-blue-500">{sourceName}</span>
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Revise as categorias e desmarque o que não quiser importar. Possíveis duplicados
+                    já vêm desmarcados.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    Trocar arquivo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allSelected = rows.every((r) => r.selected)
+                      setRows((prev) => prev.map((r) => ({ ...r, selected: !allSelected })))
+                    }}
+                    className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    {rows.every((r) => r.selected) ? 'Desmarcar todos' : 'Marcar todos'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {rows.map((row) => {
+                  const typeCategories = categories.filter((c) => c.type === row.type && c.active)
+                  return (
+                    <div
+                      key={row.tempId}
+                      className={`grid grid-cols-1 items-center gap-2.5 rounded-xl border p-3 transition md:grid-cols-12 ${
+                        row.selected
+                          ? 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-[#090f1d]'
+                          : 'border-slate-200/50 bg-slate-50/30 opacity-55 dark:border-slate-800/50 dark:bg-[#070c18]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 md:col-span-4">
+                        <input
+                          type="checkbox"
+                          checked={row.selected}
+                          onChange={(e) => updateRow(row.tempId, { selected: e.target.checked })}
+                          className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <input
+                            type="text"
+                            value={row.description}
+                            onChange={(e) =>
+                              updateRow(row.tempId, { description: e.target.value })
+                            }
+                            className="w-full rounded-lg border border-transparent bg-transparent px-1.5 py-0.5 text-xs font-semibold text-slate-900 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:outline-none dark:text-white dark:hover:border-slate-700 dark:focus:bg-[#0d1424]"
+                          />
+                          {row.isPossibleDuplicate && (
+                            <span className="mt-0.5 inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                              <AlertTriangle className="h-3 w-3" />
+                              Possível duplicado
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <input
+                          type="date"
+                          value={row.date}
+                          onChange={(e) => updateRow(row.tempId, { date: e.target.value })}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0d1424] dark:text-slate-200"
+                        />
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <select
+                          value={row.categoryId}
+                          onChange={(e) => updateRow(row.tempId, { categoryId: e.target.value })}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0d1424] dark:text-slate-200"
+                        >
+                          {typeCategories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <select
+                          value={row.status}
+                          onChange={(e) =>
+                            updateRow(row.tempId, {
+                              status: e.target.value as 'paid' | 'pending',
+                            })
+                          }
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#0d1424] dark:text-slate-200"
+                        >
+                          <option value="paid">Pago</option>
+                          <option value="pending">Pendente</option>
+                        </select>
+                      </div>
+
+                      <div className="flex items-center justify-end md:col-span-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextType = row.type === 'expense' ? 'income' : 'expense'
+                            const firstCat =
+                              categories.find((c) => c.type === nextType && c.active)?.id ??
+                              row.categoryId
+                            updateRow(row.tempId, { type: nextType, categoryId: firstCat })
+                          }}
+                          title="Clique para alternar entre Despesa e Ganho"
+                          className={`text-sm font-bold ${
+                            row.type === 'income'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {row.type === 'income' ? '+' : '-'} {formatCurrency(row.amount)}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Rodapé */}
+        {rows.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4 dark:border-slate-800">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              <strong>{selectedRows.length}</strong> de {rows.length} selecionados · Total:{' '}
+              <strong className="text-slate-900 dark:text-white">
+                {formatCurrency(selectedRows.reduce((s, r) => s + r.amount, 0))}
+              </strong>
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetAndClose}
+                className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={selectedRows.length === 0}
+                onClick={handleConfirmImport}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Importar {selectedRows.length}{' '}
+                {selectedRows.length === 1 ? 'lançamento' : 'lançamentos'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

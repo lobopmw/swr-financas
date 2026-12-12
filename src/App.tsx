@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FileUp,
   FolderCog,
   LayoutDashboard,
   Loader2,
@@ -15,6 +16,7 @@ import {
   Menu,
   Moon,
   Plus,
+  Settings,
   Shield,
   ShoppingCart,
   Sparkles,
@@ -31,10 +33,13 @@ import { CreditCardSpotlight } from './components/CreditCardSpotlight'
 import { DueAlertsDrawer } from './components/DueAlertsBanner'
 import { PayTransactionModal, type PayConfirmPayload } from './components/PayTransactionModal'
 import { ProfileModal } from './components/ProfileModal'
+import { SettingsModal } from './components/SettingsModal'
+import { SmartImportModal } from './components/SmartImportModal'
 import { SummaryCards } from './components/SummaryCards'
 import { SwrLogo } from './components/SwrLogo'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
+import { loadGeminiApiKey } from './services/geminiService'
 import {
   exportBackupJson,
   exportMonthCsv,
@@ -78,6 +83,9 @@ export default function App() {
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
   const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState(false)
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() => Boolean(loadGeminiApiKey()))
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [avatarDataUrl, setAvatarDataUrl] = useState<string>(loadAvatar)
 
@@ -394,6 +402,25 @@ export default function App() {
       showToast(data.type === 'income' ? 'Ganho adicionado.' : 'Despesa adicionada.')
     }
     setEditingTransaction(null)
+  }
+
+  function handleBatchImport(items: Omit<Transaction, 'id' | 'createdAt'>[]) {
+    if (items.length === 0) return
+    const nowIso = new Date().toISOString()
+    const created: Transaction[] = items.map((item) => ({
+      ...item,
+      id: crypto.randomUUID(),
+      createdAt: nowIso,
+    }))
+    setTransactions((prev) => [...created, ...prev])
+    // Navega automaticamente para o mês do primeiro item importado se for diferente
+    const firstMonth = created[0].date.slice(0, 7)
+    if (firstMonth && firstMonth !== monthKey) {
+      setMonthKey(firstMonth)
+    }
+    showToast(
+      `${created.length} ${created.length === 1 ? 'lançamento importado' : 'lançamentos importados'} com sucesso!`,
+    )
   }
 
   function handleConfirmPayment(payload: PayConfirmPayload) {
@@ -717,6 +744,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setIsImportModalOpen(true)
+                setIsMobileMenuOpen(false)
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            >
+              <FileUp className="h-4 w-4 text-indigo-400" />
+              Importar Extrato / PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setIsAlertsDrawerOpen(true)
                 setIsMobileMenuOpen(false)
               }}
@@ -743,6 +782,25 @@ export default function App() {
             >
               <FolderCog className="h-4 w-4" />
               Categorias
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsSettingsOpen(true)
+                setIsMobileMenuOpen(false)
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            >
+              <span className="flex items-center gap-3">
+                <Settings className="h-4 w-4 text-indigo-400" />
+                Configurações (IA)
+              </span>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  hasGeminiKey ? 'bg-emerald-500' : 'bg-amber-400'
+                }`}
+              />
             </button>
 
             {authSession?.profile?.role === 'admin' && (
@@ -1092,6 +1150,16 @@ export default function App() {
                   {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                 </button>
 
+                {/* Botão Importar Extrato / Fatura */}
+                <button
+                  type="button"
+                  onClick={() => setIsImportModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+                >
+                  <FileUp className="h-4 w-4" />
+                  Importar Extrato / PDF
+                </button>
+
                 {/* Botão principal estilo SaaS */}
                 <button
                   type="button"
@@ -1220,6 +1288,24 @@ export default function App() {
         onClose={() => setIsCatModalOpen(false)}
         onAddCategory={handleAddCategory}
         onToggleCategory={handleToggleCategory}
+      />
+
+      <SmartImportModal
+        isOpen={isImportModalOpen}
+        categories={categories}
+        existingTransactions={transactions}
+        onClose={() => setIsImportModalOpen(false)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        onImportConfirm={handleBatchImport}
+      />
+
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        onSaved={(hasKey) => {
+          setHasGeminiKey(hasKey)
+          showToast(hasKey ? 'Chave Gemini API salva!' : 'Chave Gemini removida.')
+        }}
       />
 
       {authSession && (
