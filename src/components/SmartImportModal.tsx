@@ -365,8 +365,8 @@ export function SmartImportModal({
               onClick={() => fileInputRef.current?.click()}
               className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition ${
                 isDragging
-                  ? 'border-blue-500 bg-blue-500/10'
-                  : 'border-slate-300 bg-slate-50/70 hover:border-blue-400 hover:bg-slate-100/70 dark:border-slate-700 dark:bg-[#070c18] dark:hover:border-blue-500/60'
+                  ? 'border-blue-500 bg-blue-500/15'
+                  : 'border-slate-300 bg-slate-50/70 hover:border-blue-400 hover:bg-blue-50/60 dark:border-slate-700 dark:bg-[#070c18] dark:hover:border-blue-500/60 dark:hover:bg-[#0f1b33]'
               }`}
             >
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-500">
