@@ -1,8 +1,6 @@
 import {
   CheckCircle2,
   CreditCard,
-  FileUp,
-  Plus,
   RefreshCw,
   Search,
   Trash2,
@@ -22,7 +20,8 @@ interface CreditCardStatementViewProps {
   categories: Category[]
   cardTransaction: Transaction | null
   items: CreditCardItem[]
-  onOpenImportForCard: () => void
+  showAddForm: boolean
+  onCloseAddForm: () => void
   onPayCard: (tx: Transaction) => void
   onAddCardItem: (item: Omit<CreditCardItem, 'id' | 'createdAt'>) => void
   onUpdateCardItemCategory: (id: string, categoryId: string) => void
@@ -36,7 +35,8 @@ export function CreditCardStatementView({
   categories,
   cardTransaction,
   items,
-  onOpenImportForCard,
+  showAddForm,
+  onCloseAddForm,
   onPayCard,
   onAddCardItem,
   onUpdateCardItemCategory,
@@ -46,7 +46,6 @@ export function CreditCardStatementView({
 }: CreditCardStatementViewProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
-  const [showAddForm, setShowAddForm] = useState(false)
 
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.type === 'expense' && c.active && c.id !== 'exp-cartao'),
@@ -114,7 +113,7 @@ export function CreditCardStatementView({
     })
     setNewDesc('')
     setNewAmount('')
-    setShowAddForm(false)
+    onCloseAddForm()
   }
 
   return (
@@ -163,24 +162,6 @@ export function CreditCardStatementView({
                 Atualizar fatura no Painel ({formatCurrency(detailedTotal)})
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={onOpenImportForCard}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-400"
-            >
-              <FileUp className="h-4 w-4" />
-              Importar Fatura (PDF / OFX / CSV)
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowAddForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
-            >
-              <Plus className="h-4 w-4" />
-              Adicionar compra
-            </button>
 
             {cardTransaction && cardTransaction.status !== 'paid' && (
               <button
@@ -288,8 +269,8 @@ export function CreditCardStatementView({
                 Nenhum gasto detalhado importado para {formatMonthLabel(monthKey)}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Clique em &ldquo;Importar Fatura (PDF / OFX / CSV)&rdquo; acima para ver para onde
-                foi cada gasto do seu cartão.
+                Use &ldquo;Importar Extrato / PDF&rdquo; na barra lateral para importar sua fatura
+                ou clique em &ldquo;Adicionar compra&rdquo; no topo.
               </p>
             </div>
           ) : (
