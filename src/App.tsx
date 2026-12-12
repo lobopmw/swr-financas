@@ -84,7 +84,10 @@ import {
 
 export default function App() {
   const [authSession, setAuthSession] = useState<AuthSession | null>(getStoredAuthSession)
-  const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(getStoredAuthSession()))
+  const [authChecking, setAuthChecking] = useState<boolean>(() => {
+    const stored = getStoredAuthSession()
+    return Boolean(stored && !stored.profile?.isActive)
+  })
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false)
