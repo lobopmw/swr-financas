@@ -20,9 +20,13 @@ interface CreditCardStatementViewProps {
   categories: Category[]
   cardTransaction: Transaction | null
   items: CreditCardItem[]
+  otherMonthsWithCardItems: { monthKey: string; count: number }[]
+  misplacedMonthsInPanel: { monthKey: string; count: number }[]
   showAddForm: boolean
   onCloseAddForm: () => void
   onPayCard: (tx: Transaction) => void
+  onSelectMonth: (monthKey: string) => void
+  onBringPanelMonthToStatement: (sourcePanelMonth: string, targetInvoiceMonth: string) => void
   onAddCardItem: (item: Omit<CreditCardItem, 'id' | 'createdAt'>) => void
   onUpdateCardItemCategory: (id: string, categoryId: string) => void
   onDeleteCardItem: (id: string) => void
@@ -35,9 +39,13 @@ export function CreditCardStatementView({
   categories,
   cardTransaction,
   items,
+  otherMonthsWithCardItems,
+  misplacedMonthsInPanel,
   showAddForm,
   onCloseAddForm,
   onPayCard,
+  onSelectMonth,
+  onBringPanelMonthToStatement,
   onAddCardItem,
   onUpdateCardItemCategory,
   onDeleteCardItem,
@@ -264,14 +272,51 @@ export function CreditCardStatementView({
           </div>
 
           {filteredItems.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 py-14 text-center dark:border-slate-800">
-              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                Nenhum gasto detalhado importado para {formatMonthLabel(monthKey)}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Use &ldquo;Importar Extrato / PDF&rdquo; na barra lateral para importar sua fatura
-                ou clique em &ldquo;Adicionar compra&rdquo; no topo.
-              </p>
+            <div className="space-y-4 rounded-xl border border-dashed border-slate-200 px-4 py-12 text-center dark:border-slate-800">
+              <div>
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  Nenhum gasto detalhado importado para {formatMonthLabel(monthKey)}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Use &ldquo;Importar Extrato / PDF&rdquo; na barra lateral para importar sua fatura
+                  ou clique em &ldquo;Adicionar compra&rdquo; no topo.
+                </p>
+              </div>
+
+              {otherMonthsWithCardItems.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {otherMonthsWithCardItems.map((m) => (
+                    <button
+                      key={m.monthKey}
+                      type="button"
+                      onClick={() => onSelectMonth(m.monthKey)}
+                      className="rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-500"
+                    >
+                      Abrir fatura de {formatMonthLabel(m.monthKey)} ({m.count} itens)
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {misplacedMonthsInPanel.length > 0 && (
+                <div className="mx-auto max-w-lg rounded-xl border border-blue-500/30 bg-blue-500/10 p-3.5 text-center">
+                  <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+                    Encontramos compras importadas no Painel que parecem ser de fatura do cartão:
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+                    {misplacedMonthsInPanel.map((m) => (
+                      <button
+                        key={m.monthKey}
+                        type="button"
+                        onClick={() => onBringPanelMonthToStatement(m.monthKey, monthKey)}
+                        className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-500"
+                      >
+                        Trazer {m.count} itens de {formatMonthLabel(m.monthKey)} para esta fatura
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">

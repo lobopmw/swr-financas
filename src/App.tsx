@@ -289,6 +289,31 @@ export default function App() {
     [cardItems, monthKey],
   )
 
+  const otherMonthsWithCardItems = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const it of cardItems) {
+      if (it.monthKey === monthKey) continue
+      counts.set(it.monthKey, (counts.get(it.monthKey) ?? 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .map(([mk, count]) => ({ monthKey: mk, count }))
+      .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+  }, [cardItems, monthKey])
+
+  // Detecta meses no Painel com muitas despesas não-fixas importadas (ex: fatura importada por engano no Painel)
+  const misplacedMonthsInPanel = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const t of transactions) {
+      if (t.type !== 'expense' || t.isFixed) continue
+      const mk = t.date.slice(0, 7)
+      counts.set(mk, (counts.get(mk) ?? 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .filter(([, count]) => count >= 5)
+      .map(([mk, count]) => ({ monthKey: mk, count }))
+      .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+  }, [transactions])
+
   const alertTransactions = useMemo(() => {
     return transactions
       .filter((t) => {
@@ -503,6 +528,11 @@ export default function App() {
     }
 
     setActiveView('card_statement')
+    if (authSession) {
+      uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl, nextAllCardItems)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
+    }
     showToast(
       `${created.length} ${created.length === 1 ? 'compra adicionada' : 'compras adicionadas'} à fatura de ${formatMonthLabel(targetMonthKey)}!`,
     )
@@ -535,9 +565,14 @@ export default function App() {
     showToast('Itens detalhados da fatura removidos.')
   }
 
-  // Resgate: move compras individuais que foram importadas por engano para o Painel (como isCreditCard) para a tela Fatura do Cartão
-  function handleMoveMisplacedCardsToStatement(targetInvoiceMonth: string) {
-    const misplaced = monthTransactions.filter((t) => t.type === 'expense' && t.isCreditCard)
+  // Resgate: move todas as despesas não-fixas de um mês do Painel para a tela Fatura do Cartão
+  function handleMovePanelMonthToStatement(sourcePanelMonth: string, targetInvoiceMonth: string) {
+    const misplaced = transactions.filter(
+      (t) =>
+        t.type === 'expense' &&
+        t.date.startsWith(sourcePanelMonth) &&
+        (!t.isFixed || t.isCreditCard),
+    )
     if (misplaced.length === 0) return
 
     const nonCardExpenseCats = categories.filter(
@@ -560,10 +595,20 @@ export default function App() {
     }))
 
     const misplacedIds = new Set(misplaced.map((t) => t.id))
-    setTransactions((prev) => prev.filter((t) => !misplacedIds.has(t.id)))
-    setCardItems((prev) => [...converted, ...prev])
+    const nextTransactions = transactions.filter((t) => !misplacedIds.has(t.id))
+    const nextCardItems = [...converted, ...cardItems]
+
+    setTransactions(nextTransactions)
+    setCardItems(nextCardItems)
     setMonthKey(targetInvoiceMonth)
     setActiveView('card_statement')
+
+    if (authSession) {
+      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, nextCardItems)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
+    }
+
     showToast(
       `${converted.length} compras movidas para a Fatura do Cartão de ${formatMonthLabel(targetInvoiceMonth)}!`,
     )
@@ -1389,9 +1434,13 @@ export default function App() {
               categories={categories}
               cardTransaction={creditCardsInMonth[0] ?? null}
               items={monthCardItems}
+              otherMonthsWithCardItems={otherMonthsWithCardItems}
+              misplacedMonthsInPanel={misplacedMonthsInPanel}
               showAddForm={showCardAddForm}
               onCloseAddForm={() => setShowCardAddForm(false)}
               onPayCard={(tx) => setPayingTransaction(tx)}
+              onSelectMonth={(mk) => setMonthKey(mk)}
+              onBringPanelMonthToStatement={handleMovePanelMonthToStatement}
               onAddCardItem={handleAddCardItem}
               onUpdateCardItemCategory={handleUpdateCardItemCategory}
               onDeleteCardItem={handleDeleteCardItem}
@@ -1425,14 +1474,14 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => handleMoveMisplacedCardsToStatement(shiftMonthKey(monthKey, 1))}
+                      onClick={() => handleMovePanelMonthToStatement(monthKey, shiftMonthKey(monthKey, 1))}
                       className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-500"
                     >
                       Mover para Fatura de {formatMonthLabel(shiftMonthKey(monthKey, 1))}
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleMoveMisplacedCardsToStatement(monthKey)}
+                      onClick={() => handleMovePanelMonthToStatement(monthKey, monthKey)}
                       className="rounded-xl border border-blue-400/40 bg-white/80 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-white dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-slate-800"
                     >
                       Mover para Fatura de {formatMonthLabel(monthKey)}
