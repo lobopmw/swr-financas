@@ -13,7 +13,6 @@ import {
   ExternalLink,
   FileUp,
   FolderCog,
-  GraduationCap,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -1557,16 +1556,6 @@ export default function App() {
                   <span className="flex items-center gap-2">
                     <ShoppingCart className="h-3.5 w-3.5 text-emerald-500" />
                     SWR Compras
-                  </span>
-                  <ExternalLink className="h-3 w-3 opacity-60" />
-                </a>
-                <a
-                  href="https://lobopmw.github.io/swr-aprovacao-web/"
-                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-600 dark:border-slate-800 dark:bg-[#0d1424] dark:text-slate-300 dark:hover:border-amber-500/40 dark:hover:text-amber-400"
-                >
-                  <span className="flex items-center gap-2">
-                    <GraduationCap className="h-3.5 w-3.5 text-amber-500" />
-                    SWR Aprovação
                   </span>
                   <ExternalLink className="h-3 w-3 opacity-60" />
                 </a>
