@@ -43,7 +43,7 @@ import { SummaryCards } from './components/SummaryCards'
 import { SwrLogo } from './components/SwrLogo'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
-import { loadGeminiApiKey } from './services/geminiService'
+import { loadGeminiApiKey, type StatementMeta } from './services/geminiService'
 import { inferFinanceCategoryId } from './services/importParser'
 import {
   exportBackupJson,
@@ -476,15 +476,31 @@ export default function App() {
     )
   }
 
-  function handleSyncCardTotalToMonthly(newTotal: number, targetMonthKey: string = monthKey) {
+  function handleSyncCardTotalToMonthly(
+    newTotal: number,
+    targetMonthKey: string = monthKey,
+    meta?: StatementMeta | null,
+  ) {
     const rounded = Math.round(newTotal * 100) / 100
+    const dueDate = meta?.dueDate || `${targetMonthKey}-11`
+    const cardName = meta?.cardName || 'Banco do Brasil'
+    const cardBrand = meta?.cardBrand || 'VISA'
+
     setTransactions((prev) => {
       const existingCard = prev.find(
         (t) => t.type === 'expense' && t.isCreditCard && t.date.startsWith(targetMonthKey),
       )
       if (existingCard) {
         return prev.map((t) =>
-          t.id === existingCard.id ? { ...t, amount: rounded } : t,
+          t.id === existingCard.id
+            ? {
+                ...t,
+                amount: rounded,
+                date: meta?.dueDate ? dueDate : t.date,
+                description: meta?.cardName ? cardName : t.description,
+                cardBrand: meta?.cardBrand ? cardBrand : t.cardBrand,
+              }
+            : t,
         )
       }
       return [
@@ -492,25 +508,26 @@ export default function App() {
           id: crypto.randomUUID(),
           type: 'expense',
           amount: rounded,
-          description: 'Banco do Brasil',
+          description: cardName,
           categoryId: 'exp-cartao',
-          date: `${targetMonthKey}-11`,
+          date: dueDate,
           status: 'pending',
-          isFixed: true,
+          isFixed: false,
           isCreditCard: true,
-          cardBrand: 'VISA',
+          cardBrand,
           createdAt: new Date().toISOString(),
         },
         ...prev,
       ]
     })
-    showToast(`Fatura no Painel atualizada para ${formatCurrency(rounded)}.`)
+    showToast(`Fatura fechada atualizada no Painel (${formatCurrency(rounded)}).`)
   }
 
   function handleImportCardStatement(
     items: Omit<CreditCardItem, 'id' | 'createdAt'>[],
     targetMonthKey: string,
     updatePanelTotal: boolean,
+    statementMeta: StatementMeta | null,
   ) {
     if (items.length === 0) return
     const nowIso = new Date().toISOString()
@@ -527,9 +544,11 @@ export default function App() {
       const monthSum = nextAllCardItems
         .filter((it) => it.monthKey === targetMonthKey)
         .reduce((s, it) => s + it.amount, 0)
-      handleSyncCardTotalToMonthly(monthSum, targetMonthKey)
+      const officialTotal = statementMeta?.invoiceTotal ?? monthSum
+      handleSyncCardTotalToMonthly(officialTotal, targetMonthKey, statementMeta)
     }
 
+    setMonthKey(targetMonthKey)
     setActiveView('card_statement')
     if (authSession) {
       uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl, nextAllCardItems)
@@ -779,6 +798,8 @@ export default function App() {
 
     const toCreate: Transaction[] = []
     for (const item of previousFixedTransactions) {
+      // Não copia fatura de cartão com valor antigo para meses futuros (ela entra quando a fatura fechar)
+      if (item.isCreditCard) continue
       const sig = `${item.type}|${item.categoryId}|${item.description.toLowerCase()}`
       if (existingSignatures.has(sig)) continue
 

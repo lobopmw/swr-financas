@@ -74,11 +74,23 @@ async function callGemini(parts: unknown[], schema: unknown) {
   return JSON.parse(rawText)
 }
 
+export interface StatementMeta {
+  invoiceTotal: number | null
+  dueDate: string | null // YYYY-MM-DD
+  cardName: string | null
+  cardBrand: string | null
+}
+
+export interface DocumentExtractionResult {
+  items: ParsedImportItem[]
+  statementMeta: StatementMeta | null
+}
+
 export async function extractTransactionsFromDocument(
   file: File,
   categories: Category[],
   forCreditCardStatement = false,
-): Promise<ParsedImportItem[]> {
+): Promise<DocumentExtractionResult> {
   const { base64, mimeType } = await fileToBase64(file)
   const filteredCats = categories.filter(
     (c) => c.active && (!forCreditCardStatement || (c.type === 'expense' && c.id !== 'exp-cartao')),
@@ -91,9 +103,9 @@ export async function extractTransactionsFromDocument(
     'Você é um assistente financeiro brasileiro especializado em ler extratos bancários, faturas de cartão de crédito, boletos e comprovantes.',
     'Analise o arquivo enviado (PDF ou imagem) e extraia os lançamentos financeiros.',
     forCreditCardStatement
-      ? 'Este arquivo é uma FATURA DE CARTÃO DE CRÉDITO. Extraia cada compra individual e classifique cada uma na categoria real do estabelecimento (ex: academia/farmácia -> Saúde, cinema/restaurante/doces -> Lazer, supermercado -> Mercado, posto/uber -> Transporte). NUNCA use a categoria Cartão de Crédito para compras individuais.'
+      ? 'Este arquivo é uma FATURA FECHADA DE CARTÃO DE CRÉDITO. Extraia: (1) statementMeta com o valor total oficial da fatura (invoiceTotal), a data de vencimento oficial no formato YYYY-MM-DD (dueDate), o nome do banco/cartão (cardName, ex: "Banco do Brasil") e a bandeira (cardBrand, ex: "VISA"); e (2) items com cada compra individual classificada na categoria real do estabelecimento (ex: academia/farmácia -> Saúde, cinema/restaurante/doces -> Lazer, supermercado -> Mercado, posto/uber -> Transporte). NUNCA use a categoria Cartão de Crédito para compras individuais.'
       : 'Se for um boleto único ou comprovante único, retorne 1 item com a data de vencimento (ou data do pagamento), valor e descrição clara.',
-    'Ignore linhas de saldo anterior, total da fatura ou pagamento da fatura anterior.',
+    'Ignore linhas de saldo anterior, total da fatura ou pagamento da fatura anterior dentro de items.',
     `Escolha o categoryId mais adequado entre: ${catList}.`,
     'Use date no formato YYYY-MM-DD, amount como número positivo em reais, type como "expense" ou "income", status como "pending" para boletos a vencer ou "paid" para comprovantes/extratos já pagos.',
   ].join('\n')
@@ -106,6 +118,16 @@ export async function extractTransactionsFromDocument(
     {
       type: 'OBJECT',
       properties: {
+        statementMeta: {
+          type: 'OBJECT',
+          nullable: true,
+          properties: {
+            invoiceTotal: { type: 'NUMBER', nullable: true },
+            dueDate: { type: 'STRING', nullable: true },
+            cardName: { type: 'STRING', nullable: true },
+            cardBrand: { type: 'STRING', nullable: true },
+          },
+        },
         items: {
           type: 'ARRAY',
           items: {
@@ -129,7 +151,7 @@ export async function extractTransactionsFromDocument(
   const validCategoryIds = new Set(filteredCats.map((c) => c.id))
   const rawItems = Array.isArray(parsed?.items) ? parsed.items : []
 
-  return rawItems
+  const items: ParsedImportItem[] = rawItems
     .filter(
       (it: Partial<ParsedImportItem>) =>
         typeof it.description === 'string' &&
@@ -157,6 +179,33 @@ export async function extractTransactionsFromDocument(
         status: it.status === 'pending' ? 'pending' : 'paid',
       }
     })
+
+  const rawMeta = parsed?.statementMeta
+  const statementMeta: StatementMeta | null =
+    rawMeta && typeof rawMeta === 'object'
+      ? {
+          invoiceTotal:
+            typeof rawMeta.invoiceTotal === 'number' &&
+            Number.isFinite(rawMeta.invoiceTotal) &&
+            rawMeta.invoiceTotal > 0
+              ? Math.round(rawMeta.invoiceTotal * 100) / 100
+              : null,
+          dueDate:
+            typeof rawMeta.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawMeta.dueDate)
+              ? rawMeta.dueDate
+              : null,
+          cardName:
+            typeof rawMeta.cardName === 'string' && rawMeta.cardName.trim()
+              ? rawMeta.cardName.trim()
+              : null,
+          cardBrand:
+            typeof rawMeta.cardBrand === 'string' && rawMeta.cardBrand.trim()
+              ? rawMeta.cardBrand.trim().toUpperCase()
+              : null,
+        }
+      : null
+
+  return { items, statementMeta }
 }
 
 export async function refineCategoriesWithGemini(

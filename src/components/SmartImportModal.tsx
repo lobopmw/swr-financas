@@ -17,6 +17,7 @@ import {
   extractTransactionsFromDocument,
   loadGeminiApiKey,
   refineCategoriesWithGemini,
+  type StatementMeta,
 } from '../services/geminiService'
 import {
   parseCsvContent,
@@ -47,6 +48,7 @@ interface SmartImportModalProps {
     items: Omit<CreditCardItem, 'id' | 'createdAt'>[],
     targetMonthKey: string,
     updatePanelTotal: boolean,
+    statementMeta: StatementMeta | null,
   ) => void
 }
 
@@ -81,6 +83,7 @@ export function SmartImportModal({
 }: SmartImportModalProps) {
   const [destination, setDestination] = useState<ImportDestination>(defaultDestination)
   const [updatePanelTotal, setUpdatePanelTotal] = useState(true)
+  const [detectedMeta, setDetectedMeta] = useState<StatementMeta | null>(null)
   const [rows, setRows] = useState<ReviewRow[]>([])
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState('')
@@ -106,6 +109,7 @@ export function SmartImportModal({
     setError('')
     setSourceName(file.name)
     setRows([])
+    setDetectedMeta(null)
 
     try {
       const lowerName = file.name.toLowerCase()
@@ -145,11 +149,15 @@ export function SmartImportModal({
             ? 'Extraindo lançamentos do PDF com Gemini IA...'
             : 'Lendo boleto/comprovante com Gemini IA...',
         )
-        parsed = await extractTransactionsFromDocument(
+        const extracted = await extractTransactionsFromDocument(
           file,
           categories,
           destination === 'credit_card',
         )
+        parsed = extracted.items
+        if (extracted.statementMeta) {
+          setDetectedMeta(extracted.statementMeta)
+        }
       } else {
         throw new Error(
           'Formato não suportado. Envie um arquivo .OFX, .CSV, .PDF ou imagem (PNG/JPG).',
@@ -208,15 +216,20 @@ export function SmartImportModal({
     if (selectedRows.length === 0) return
 
     if (destination === 'credit_card') {
+      const effectiveMonthKey = detectedMeta?.dueDate
+        ? detectedMeta.dueDate.slice(0, 7)
+        : monthKey
+      const effectiveCardName = detectedMeta?.cardName || 'Banco do Brasil'
+
       const cardPayload: Omit<CreditCardItem, 'id' | 'createdAt'>[] = selectedRows.map((r) => ({
-        monthKey,
-        cardName: 'Banco do Brasil',
+        monthKey: effectiveMonthKey,
+        cardName: effectiveCardName,
         description: r.description.trim() || 'Compra no cartão',
         amount: r.amount,
         date: r.date,
         categoryId: r.categoryId === 'exp-cartao' ? 'exp-outros' : r.categoryId,
       }))
-      onImportCardStatement(cardPayload, monthKey, updatePanelTotal)
+      onImportCardStatement(cardPayload, effectiveMonthKey, updatePanelTotal, detectedMeta)
     } else {
       const payload: Omit<Transaction, 'id' | 'createdAt'>[] = selectedRows.map((r) => ({
         type: r.type,
@@ -422,6 +435,25 @@ export function SmartImportModal({
           {error && (
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-500">
               {error}
+            </div>
+          )}
+
+          {/* Resumo automático do cabeçalho da fatura fechada detectado pela IA */}
+          {destination === 'credit_card' && detectedMeta && rows.length > 0 && (
+            <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 px-4 py-3 text-xs text-teal-800 dark:text-teal-200">
+              <p className="font-bold">
+                Fatura fechada detectada pela IA:{' '}
+                {detectedMeta.cardName || 'Cartão de Crédito'}
+                {detectedMeta.cardBrand ? ` (${detectedMeta.cardBrand})` : ''}
+              </p>
+              <p className="mt-0.5 text-[11px] opacity-90">
+                {detectedMeta.invoiceTotal
+                  ? `Total oficial da fatura: ${formatCurrency(detectedMeta.invoiceTotal)}`
+                  : `Total somado dos itens: ${formatCurrency(selectedRows.reduce((s, r) => s + r.amount, 0))}`}
+                {detectedMeta.dueDate
+                  ? ` · Vencimento: ${detectedMeta.dueDate.split('-').reverse().join('/')} (${formatMonthLabel(detectedMeta.dueDate.slice(0, 7))})`
+                  : ''}
+              </p>
             </div>
           )}
 

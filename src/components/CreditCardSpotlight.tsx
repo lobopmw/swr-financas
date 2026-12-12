@@ -52,16 +52,18 @@ export function CreditCardSpotlight({
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : isPartial
                           ? 'bg-amber-500/20 text-amber-300'
-                          : due.state === 'overdue'
-                            ? 'bg-rose-500/25 text-rose-200'
-                            : 'bg-rose-500/20 text-rose-200'
+                          : detailedItemCount === 0 && due.state === 'upcoming'
+                            ? 'bg-sky-500/20 text-sky-200'
+                            : 'bg-rose-500/25 text-rose-200'
                     }`}
                   >
                     {isPaid
                       ? 'Fatura paga'
                       : isPartial
                         ? 'Parcialmente paga'
-                        : 'Fatura fechada'}
+                        : detailedItemCount === 0 && due.state === 'upcoming'
+                          ? 'Fatura aberta'
+                          : 'Fatura fechada'}
                   </span>
                 </div>
 
