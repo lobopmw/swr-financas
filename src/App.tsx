@@ -44,6 +44,7 @@ import { SwrLogo } from './components/SwrLogo'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
 import { loadGeminiApiKey } from './services/geminiService'
+import { inferFinanceCategoryId } from './services/importParser'
 import {
   exportBackupJson,
   exportMonthCsv,
@@ -534,6 +535,40 @@ export default function App() {
     showToast('Itens detalhados da fatura removidos.')
   }
 
+  // Resgate: move compras individuais que foram importadas por engano para o Painel (como isCreditCard) para a tela Fatura do Cartão
+  function handleMoveMisplacedCardsToStatement(targetInvoiceMonth: string) {
+    const misplaced = monthTransactions.filter((t) => t.type === 'expense' && t.isCreditCard)
+    if (misplaced.length === 0) return
+
+    const nonCardExpenseCats = categories.filter(
+      (c) => c.type === 'expense' && c.active && c.id !== 'exp-cartao',
+    )
+    const nowIso = new Date().toISOString()
+
+    const converted: CreditCardItem[] = misplaced.map((t) => ({
+      id: crypto.randomUUID(),
+      monthKey: targetInvoiceMonth,
+      cardName: 'Banco do Brasil',
+      description: t.description,
+      amount: t.amount,
+      date: t.date,
+      categoryId:
+        t.categoryId && t.categoryId !== 'exp-cartao'
+          ? t.categoryId
+          : inferFinanceCategoryId(t.description, 'expense', nonCardExpenseCats),
+      createdAt: nowIso,
+    }))
+
+    const misplacedIds = new Set(misplaced.map((t) => t.id))
+    setTransactions((prev) => prev.filter((t) => !misplacedIds.has(t.id)))
+    setCardItems((prev) => [...converted, ...prev])
+    setMonthKey(targetInvoiceMonth)
+    setActiveView('card_statement')
+    showToast(
+      `${converted.length} compras movidas para a Fatura do Cartão de ${formatMonthLabel(targetInvoiceMonth)}!`,
+    )
+  }
+
   function handleConfirmPayment(payload: PayConfirmPayload) {
     const target = transactions.find((t) => t.id === payload.transactionId)
     if (!target) return
@@ -900,7 +935,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setImportDefaultDest(activeView === 'card_statement' ? 'credit_card' : 'monthly')
+                setImportDefaultDest('credit_card')
                 setIsImportModalOpen(true)
                 setIsMobileMenuOpen(false)
               }}
@@ -1374,9 +1409,41 @@ export default function App() {
                 pendingCount={pendingCount}
               />
 
+              {/* Aviso de resgate caso compras da fatura tenham sido importadas para o Painel */}
+              {creditCardsInMonth.length > 2 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-500/35 bg-blue-500/12 px-5 py-4 text-xs text-blue-900 dark:text-blue-200">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">
+                      {creditCardsInMonth.length} compras de cartão foram lançadas no Painel de{' '}
+                      {formatMonthLabel(monthKey)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-blue-300/80">
+                      Mova todas de uma vez para a tela separada <strong>Fatura do Cartão</strong>{' '}
+                      para manter o Painel limpo e sem duplicar gastos.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleMoveMisplacedCardsToStatement(shiftMonthKey(monthKey, 1))}
+                      className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-500"
+                    >
+                      Mover para Fatura de {formatMonthLabel(shiftMonthKey(monthKey, 1))}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveMisplacedCardsToStatement(monthKey)}
+                      className="rounded-xl border border-blue-400/40 bg-white/80 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-white dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-slate-800"
+                    >
+                      Mover para Fatura de {formatMonthLabel(monthKey)}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Destaque do Cartão de Crédito */}
               <CreditCardSpotlight
-                creditCards={creditCardsInMonth}
+                creditCards={creditCardsInMonth.slice(0, 3)}
                 detailedItemCount={monthCardItems.length}
                 onPayCard={(card) => setPayingTransaction(card)}
                 onOpenStatement={() => setActiveView('card_statement')}

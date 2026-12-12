@@ -77,18 +77,23 @@ async function callGemini(parts: unknown[], schema: unknown) {
 export async function extractTransactionsFromDocument(
   file: File,
   categories: Category[],
+  forCreditCardStatement = false,
 ): Promise<ParsedImportItem[]> {
   const { base64, mimeType } = await fileToBase64(file)
-  const catList = categories
-    .filter((c) => c.active)
+  const filteredCats = categories.filter(
+    (c) => c.active && (!forCreditCardStatement || (c.type === 'expense' && c.id !== 'exp-cartao')),
+  )
+  const catList = filteredCats
     .map((c) => `${c.id} (${c.name} - ${c.type === 'income' ? 'Ganho' : 'Despesa'})`)
     .join(', ')
 
   const prompt = [
     'Você é um assistente financeiro brasileiro especializado em ler extratos bancários, faturas de cartão de crédito, boletos e comprovantes.',
     'Analise o arquivo enviado (PDF ou imagem) e extraia os lançamentos financeiros.',
-    'Se for um boleto único ou comprovante único, retorne 1 item com a data de vencimento (ou data do pagamento), valor e descrição clara.',
-    'Se for uma fatura de cartão ou extrato bancário, extraia os lançamentos individuais (ignorando linhas de saldo anterior, total da fatura ou pagamento da fatura anterior).',
+    forCreditCardStatement
+      ? 'Este arquivo é uma FATURA DE CARTÃO DE CRÉDITO. Extraia cada compra individual e classifique cada uma na categoria real do estabelecimento (ex: academia/farmácia -> Saúde, cinema/restaurante/doces -> Lazer, supermercado -> Mercado, posto/uber -> Transporte). NUNCA use a categoria Cartão de Crédito para compras individuais.'
+      : 'Se for um boleto único ou comprovante único, retorne 1 item com a data de vencimento (ou data do pagamento), valor e descrição clara.',
+    'Ignore linhas de saldo anterior, total da fatura ou pagamento da fatura anterior.',
     `Escolha o categoryId mais adequado entre: ${catList}.`,
     'Use date no formato YYYY-MM-DD, amount como número positivo em reais, type como "expense" ou "income", status como "pending" para boletos a vencer ou "paid" para comprovantes/extratos já pagos.',
   ].join('\n')
@@ -121,7 +126,7 @@ export async function extractTransactionsFromDocument(
     },
   )
 
-  const validCategoryIds = new Set(categories.map((c) => c.id))
+  const validCategoryIds = new Set(filteredCats.map((c) => c.id))
   const rawItems = Array.isArray(parsed?.items) ? parsed.items : []
 
   return rawItems
@@ -134,10 +139,10 @@ export async function extractTransactionsFromDocument(
         it.amount > 0,
     )
     .map((it: ParsedImportItem, idx: number) => {
-      const type = it.type === 'income' ? 'income' : 'expense'
+      const type = forCreditCardStatement ? 'expense' : it.type === 'income' ? 'income' : 'expense'
       const categoryId = validCategoryIds.has(it.categoryId)
         ? it.categoryId
-        : inferFinanceCategoryId(it.description, type, categories)
+        : inferFinanceCategoryId(it.description, type, filteredCats)
       const date = /^\d{4}-\d{2}-\d{2}$/.test(it.date)
         ? it.date
         : new Date().toISOString().slice(0, 10)

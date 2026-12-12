@@ -145,7 +145,11 @@ export function SmartImportModal({
             ? 'Extraindo lançamentos do PDF com Gemini IA...'
             : 'Lendo boleto/comprovante com Gemini IA...',
         )
-        parsed = await extractTransactionsFromDocument(file, categories)
+        parsed = await extractTransactionsFromDocument(
+          file,
+          categories,
+          destination === 'credit_card',
+        )
       } else {
         throw new Error(
           'Formato não suportado. Envie um arquivo .OFX, .CSV, .PDF ou imagem (PNG/JPG).',
@@ -223,7 +227,7 @@ export function SmartImportModal({
         status: r.status,
         paidAt: r.status === 'paid' ? r.date : undefined,
         isFixed: false,
-        isCreditCard: r.categoryId === 'exp-cartao',
+        isCreditCard: false,
       }))
       onImportMonthly(payload)
     }
