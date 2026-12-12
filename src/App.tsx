@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminUsersModal } from './components/AdminUsersModal'
+import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAssistantDrawer'
 import { AuthGateScreen } from './components/AuthGateScreen'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
@@ -44,6 +45,7 @@ import { SummaryCards } from './components/SummaryCards'
 import { SwrLogo } from './components/SwrLogo'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
+import type { AssistantAction } from './services/aiAssistantService'
 import { loadGeminiApiKey, type StatementMeta } from './services/geminiService'
 import { inferFinanceCategoryId } from './services/importParser'
 import {
@@ -95,6 +97,7 @@ export default function App() {
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
   const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState(false)
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [importDefaultDest, setImportDefaultDest] = useState<ImportDestination>('credit_card')
   const [activeView, setActiveView] = useState<'dashboard' | 'card_statement'>('dashboard')
@@ -936,6 +939,148 @@ export default function App() {
     )
   }
 
+  function handleRestoreAssistantSnapshot(snapshot: AssistantUndoSnapshot) {
+    setTransactions(snapshot.transactions)
+    setCardItems(snapshot.cardItems)
+    if (authSession) {
+      uploadFinanceCloudBackup(
+        authSession,
+        categories,
+        snapshot.transactions,
+        avatarDataUrl,
+        snapshot.cardItems,
+      )
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
+    }
+    showToast('Alteração da IA desfeita e sincronizada!')
+  }
+
+  function handleExecuteAssistantActions(actions: AssistantAction[]): {
+    summary: string
+    snapshot: AssistantUndoSnapshot
+  } {
+    const snapshot: AssistantUndoSnapshot = {
+      transactions: [...transactions],
+      cardItems: [...cardItems],
+    }
+
+    let nextTransactions = [...transactions]
+    let nextCardItems = [...cardItems]
+    const notes: string[] = []
+    let mutatedData = false
+    const todayStr = new Date().toISOString().slice(0, 10)
+
+    for (const action of actions) {
+      if (action.type === 'delete_transactions') {
+        const idSet = new Set(action.ids)
+        const removed = nextTransactions.filter((t) => idSet.has(t.id))
+        if (removed.length > 0) {
+          nextTransactions = nextTransactions.filter((t) => !idSet.has(t.id))
+          mutatedData = true
+          notes.push(`${removed.length} lançamento(s) excluído(s)`)
+        }
+      } else if (action.type === 'update_transactions') {
+        const idSet = new Set(action.ids)
+        let count = 0
+        nextTransactions = nextTransactions.map((t) => {
+          if (!idSet.has(t.id)) return t
+          count++
+          const updated: Transaction = { ...t }
+          if (action.patch.description !== undefined) updated.description = action.patch.description
+          if (action.patch.amount !== undefined) updated.amount = action.patch.amount
+          if (action.patch.categoryId !== undefined) updated.categoryId = action.patch.categoryId
+          if (action.patch.date !== undefined) updated.date = action.patch.date
+          if (action.patch.budgetMonth !== undefined) {
+            updated.budgetMonth = action.patch.budgetMonth || undefined
+          }
+          if (action.patch.status !== undefined) {
+            updated.status = action.patch.status
+            updated.paidAt = action.patch.status === 'paid' ? todayStr : undefined
+          }
+          if (action.patch.isFixed !== undefined) updated.isFixed = action.patch.isFixed
+          return updated
+        })
+        if (count > 0) {
+          mutatedData = true
+          notes.push(`${count} lançamento(s) atualizado(s)`)
+        }
+      } else if (action.type === 'add_transactions') {
+        const nowIso = new Date().toISOString()
+        let addedCount = 0
+        for (const item of action.items) {
+          const baseTx: Transaction = {
+            id: crypto.randomUUID(),
+            type: item.type,
+            amount: item.amount,
+            description: item.description,
+            categoryId: item.categoryId,
+            date: item.date,
+            budgetMonth: item.budgetMonth,
+            status: item.status ?? 'pending',
+            paidAt: item.status === 'paid' ? todayStr : undefined,
+            isFixed: Boolean(item.isFixed),
+            isCreditCard: Boolean(item.isCreditCard),
+            createdAt: nowIso,
+          }
+          nextTransactions = [baseTx, ...nextTransactions]
+          addedCount++
+
+          const months = action.repeatMonths ?? (baseTx.isFixed && !baseTx.isCreditCard ? 12 : 0)
+          if (months > 0 && !baseTx.isCreditCard) {
+            const recurrences = buildFixedRecurrences(
+              { ...baseTx, isFixed: true },
+              nextTransactions,
+              months,
+            )
+            if (recurrences.length > 0) {
+              nextTransactions = [...recurrences, ...nextTransactions]
+              addedCount += recurrences.length
+            }
+          }
+        }
+        if (addedCount > 0) {
+          mutatedData = true
+          notes.push(`${addedCount} lançamento(s) adicionado(s)`)
+        }
+      } else if (action.type === 'delete_card_items') {
+        const idSet = new Set(action.ids)
+        const before = nextCardItems.length
+        nextCardItems = nextCardItems.filter((c) => !idSet.has(c.id))
+        const removedCount = before - nextCardItems.length
+        if (removedCount > 0) {
+          mutatedData = true
+          notes.push(`${removedCount} item(ns) da fatura excluído(s)`)
+        }
+      } else if (action.type === 'navigate_month') {
+        setMonthKey(action.monthKey)
+        setSelectedCategoryId(null)
+        if (action.view) setActiveView(action.view)
+        notes.push(`Aberto ${formatMonthLabel(action.monthKey)}`)
+      }
+    }
+
+    if (mutatedData) {
+      setTransactions(nextTransactions)
+      setCardItems(nextCardItems)
+      if (authSession) {
+        uploadFinanceCloudBackup(
+          authSession,
+          categories,
+          nextTransactions,
+          avatarDataUrl,
+          nextCardItems,
+        )
+          .then(() => setSyncStatus('synced'))
+          .catch(() => {})
+      }
+    }
+
+    const summary = notes.length > 0 ? `${notes.join(' · ')}.` : 'Ação concluída.'
+    showToast(summary)
+    return { summary, snapshot }
+  }
+
   function handleDeleteTransaction(id: string) {
     const target = transactions.find((t) => t.id === id)
     if (!target) return
@@ -1172,6 +1317,23 @@ export default function App() {
                   {alertTransactions.length}
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsAssistantOpen(true)
+                setIsMobileMenuOpen(false)
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium text-indigo-700 transition hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/15"
+            >
+              <span className="flex items-center gap-3">
+                <Sparkles className="h-4 w-4 text-indigo-500" />
+                Assistente IA
+              </span>
+              <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                Voz
+              </span>
             </button>
           </nav>
         </div>
@@ -1781,6 +1943,21 @@ export default function App() {
           setMonthKey(targetMonth)
           setSelectedCategoryId(null)
         }}
+      />
+
+      {/* Assistente IA (Chat e Voz) */}
+      <AiAssistantDrawer
+        isOpen={isAssistantOpen}
+        hasGeminiKey={hasGeminiKey}
+        currentMonthKey={monthKey}
+        activeView={activeView}
+        categories={categories}
+        transactions={transactions}
+        cardItems={cardItems}
+        onClose={() => setIsAssistantOpen(false)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        onExecuteActions={handleExecuteAssistantActions}
+        onRestoreSnapshot={handleRestoreAssistantSnapshot}
       />
 
       {/* Modais */}
