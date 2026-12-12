@@ -6,6 +6,7 @@ import {
   CalendarX2,
   CheckCircle2,
   Clock,
+  Trash2,
   X,
 } from 'lucide-react'
 import type { Transaction } from '../types/finance'
@@ -27,6 +28,7 @@ interface DueAlertsDrawerProps {
   onToggleWebAlerts: () => void
   onTestWebAlert: () => void
   onPayClick: (tx: Transaction) => void
+  onDeleteClick: (id: string) => void
   onGoToMonth: (monthKey: string) => void
 }
 
@@ -40,6 +42,7 @@ export function DueAlertsDrawer({
   onToggleWebAlerts,
   onTestWebAlert,
   onPayClick,
+  onDeleteClick,
   onGoToMonth,
 }: DueAlertsDrawerProps) {
   if (!isOpen) return null
@@ -111,6 +114,15 @@ export function DueAlertsDrawer({
         </div>
 
         <div className="mt-3 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => onDeleteClick(tx.id)}
+            title="Excluir lançamento"
+            className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Excluir
+          </button>
           {showGoToMonth && (
             <button
               type="button"

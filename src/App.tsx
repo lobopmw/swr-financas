@@ -583,8 +583,34 @@ export default function App() {
     if (!window.confirm(`Remover todos os itens detalhados da fatura de ${formatMonthLabel(monthKey)}?`)) {
       return
     }
-    setCardItems((prev) => prev.filter((it) => it.monthKey !== monthKey))
-    showToast('Itens detalhados da fatura removidos.')
+    const nextCardItems = cardItems.filter((it) => it.monthKey !== monthKey)
+    setCardItems(nextCardItems)
+
+    const pendingCardTx = transactions.find(
+      (t) =>
+        t.type === 'expense' &&
+        t.isCreditCard &&
+        t.status === 'pending' &&
+        t.date.startsWith(monthKey),
+    )
+
+    let nextTransactions = transactions
+    if (
+      pendingCardTx &&
+      window.confirm(
+        `Também remover o lançamento pendente "${pendingCardTx.description}" (${formatCurrency(pendingCardTx.amount)}) do Painel de ${formatMonthLabel(monthKey)}?`,
+      )
+    ) {
+      nextTransactions = transactions.filter((t) => t.id !== pendingCardTx.id)
+      setTransactions(nextTransactions)
+    }
+
+    if (authSession) {
+      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, nextCardItems)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
+    }
+    showToast('Fatura limpa com sucesso.')
   }
 
   // Resgate: move todas as despesas não-fixas de um mês do Painel para a tela Fatura do Cartão
@@ -780,7 +806,28 @@ export default function App() {
     const target = transactions.find((t) => t.id === id)
     if (!target) return
     if (!window.confirm(`Excluir "${target.description}"?`)) return
-    setTransactions((prev) => prev.filter((t) => t.id !== id))
+
+    const nextTransactions = transactions.filter((t) => t.id !== id)
+    setTransactions(nextTransactions)
+
+    // Se excluiu uma fatura de cartão e não sobrou outra naquele mês, limpa também os itens detalhados órfãos
+    let nextCardItems = cardItems
+    if (target.isCreditCard) {
+      const targetMonth = target.date.slice(0, 7)
+      const hasOtherCardInMonth = nextTransactions.some(
+        (t) => t.isCreditCard && t.date.startsWith(targetMonth),
+      )
+      if (!hasOtherCardInMonth) {
+        nextCardItems = cardItems.filter((it) => it.monthKey !== targetMonth)
+        setCardItems(nextCardItems)
+      }
+    }
+
+    if (authSession) {
+      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, nextCardItems)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
+    }
     showToast('Lançamento excluído.')
   }
 
@@ -1576,6 +1623,7 @@ export default function App() {
         onToggleWebAlerts={handleToggleWebAlerts}
         onTestWebAlert={() => sendWebNotification(alertTransactions)}
         onPayClick={(tx) => setPayingTransaction(tx)}
+        onDeleteClick={handleDeleteTransaction}
         onGoToMonth={(targetMonth) => {
           setMonthKey(targetMonth)
           setSelectedCategoryId(null)
