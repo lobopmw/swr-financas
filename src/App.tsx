@@ -13,6 +13,7 @@ import {
   ExternalLink,
   FileUp,
   FolderCog,
+  GraduationCap,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -1498,16 +1499,28 @@ export default function App() {
           <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
             Ecossistema SWR
           </p>
-          <a
-            href="https://lobopmw.github.io/swr-compras-web/"
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-800 dark:bg-[#0d1424] dark:text-slate-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-400"
-          >
-            <span className="flex items-center gap-2">
-              <ShoppingCart className="h-4 w-4 text-emerald-500" />
-              Abrir SWR Compras
-            </span>
-            <ExternalLink className="h-3.5 w-3.5 opacity-60" />
-          </a>
+          <div className="space-y-1.5">
+            <a
+              href="https://lobopmw.github.io/swr-compras-web/"
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-800 dark:bg-[#0d1424] dark:text-slate-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-400"
+            >
+              <span className="flex items-center gap-2">
+                <ShoppingCart className="h-4 w-4 text-emerald-500" />
+                Abrir SWR Compras
+              </span>
+              <ExternalLink className="h-3.5 w-3.5 opacity-60" />
+            </a>
+            <a
+              href="https://lobopmw.github.io/swr-aprovacao-web/"
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-600 dark:border-slate-800 dark:bg-[#0d1424] dark:text-slate-300 dark:hover:border-amber-500/40 dark:hover:text-amber-400"
+            >
+              <span className="flex items-center gap-2">
+                <GraduationCap className="h-4 w-4 text-amber-500" />
+                Abrir SWR Aprovação
+              </span>
+              <ExternalLink className="h-3.5 w-3.5 opacity-60" />
+            </a>
+          </div>
         </div>
       </div>
 
