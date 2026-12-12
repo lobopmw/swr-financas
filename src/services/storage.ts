@@ -1,9 +1,10 @@
 import { DEFAULT_CATEGORIES } from '../data/defaultCategories'
 import { SEED_TRANSACTIONS } from '../data/seedTransactions'
-import type { BackupData, Category, Transaction } from '../types/finance'
+import type { BackupData, Category, CreditCardItem, Transaction } from '../types/finance'
 
 const TRANSACTIONS_KEY = 'swr_financas_transactions_v2'
 const CATEGORIES_KEY = 'swr_financas_categories_v2'
+const CARD_ITEMS_KEY = 'swr_financas_card_items_v1'
 const THEME_KEY = 'swr_financas_theme_v1'
 const NOTIFY_KEY = 'swr_financas_web_alerts_v1'
 const AVATAR_KEY = 'swr_financas_avatar_v1'
@@ -38,6 +39,21 @@ export function loadTransactions(): Transaction[] {
 
 export function saveTransactions(transactions: Transaction[]): void {
   localStorage.setItem(TRANSACTIONS_KEY, JSON.stringify(transactions))
+}
+
+export function loadCardItems(): CreditCardItem[] {
+  try {
+    const raw = localStorage.getItem(CARD_ITEMS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as CreditCardItem[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function saveCardItems(items: CreditCardItem[]): void {
+  localStorage.setItem(CARD_ITEMS_KEY, JSON.stringify(items))
 }
 
 export function loadTheme(): 'light' | 'dark' {
@@ -115,12 +131,17 @@ export function exportMonthCsv(
   downloadFile(csvContent, `swr-financas-${monthKey}.csv`, 'text/csv;charset=utf-8;')
 }
 
-export function exportBackupJson(categories: Category[], transactions: Transaction[]): void {
+export function exportBackupJson(
+  categories: Category[],
+  transactions: Transaction[],
+  cardItems: CreditCardItem[] = [],
+): void {
   const backup: BackupData = {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     categories,
     transactions,
+    cardItems,
   }
   const today = new Date().toISOString().slice(0, 10)
   downloadFile(
@@ -140,6 +161,7 @@ export function parseBackupJson(text: string): BackupData {
     exportedAt: parsed.exportedAt ?? new Date().toISOString(),
     categories: parsed.categories,
     transactions: parsed.transactions,
+    cardItems: Array.isArray(parsed.cardItems) ? parsed.cardItems : [],
   }
 }
 

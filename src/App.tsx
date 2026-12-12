@@ -7,6 +7,7 @@ import {
   Cloud,
   CloudOff,
   Copy,
+  CreditCard,
   Database,
   Download,
   ExternalLink,
@@ -32,11 +33,12 @@ import { AuthGateScreen } from './components/AuthGateScreen'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
+import { CreditCardStatementView } from './components/CreditCardStatementView'
 import { DueAlertsDrawer } from './components/DueAlertsBanner'
 import { PayTransactionModal, type PayConfirmPayload } from './components/PayTransactionModal'
 import { ProfileModal } from './components/ProfileModal'
 import { SettingsModal } from './components/SettingsModal'
-import { SmartImportModal } from './components/SmartImportModal'
+import { SmartImportModal, type ImportDestination } from './components/SmartImportModal'
 import { SummaryCards } from './components/SummaryCards'
 import { SwrLogo } from './components/SwrLogo'
 import { TransactionList, type ListFilter } from './components/TransactionList'
@@ -46,12 +48,14 @@ import {
   exportBackupJson,
   exportMonthCsv,
   loadAvatar,
+  loadCardItems,
   loadCategories,
   loadTheme,
   loadTransactions,
   loadWebAlertsEnabled,
   parseBackupJson,
   saveAvatar,
+  saveCardItems,
   saveCategories,
   saveTheme,
   saveTransactions,
@@ -66,7 +70,7 @@ import {
   uploadFinanceCloudBackup,
   type AuthSession,
 } from './services/supabaseService'
-import type { Category, Transaction, TransactionType } from './types/finance'
+import type { Category, CreditCardItem, Transaction, TransactionType } from './types/finance'
 import {
   formatCurrency,
   formatMonthLabel,
@@ -86,6 +90,8 @@ export default function App() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
   const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
+  const [importDefaultDest, setImportDefaultDest] = useState<ImportDestination>('credit_card')
+  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement'>('dashboard')
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false)
   const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() => Boolean(loadGeminiApiKey()))
@@ -95,6 +101,7 @@ export default function App() {
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey)
   const [categories, setCategories] = useState<Category[]>(loadCategories)
   const [transactions, setTransactions] = useState<Transaction[]>(loadTransactions)
+  const [cardItems, setCardItems] = useState<CreditCardItem[]>(loadCardItems)
   const [theme, setTheme] = useState<'light' | 'dark'>(loadTheme)
   const [webAlertsEnabled, setWebAlertsEnabled] = useState<boolean>(loadWebAlertsEnabled)
   const [notificationPermission, setNotificationPermission] = useState<
@@ -165,6 +172,9 @@ export default function App() {
           skipNextAutoUploadRef.current = true
           setCategories(res.payload.categories)
           setTransactions(res.payload.transactions)
+          if (Array.isArray(res.payload.cardItems)) {
+            setCardItems(res.payload.cardItems)
+          }
           if (res.payload.avatarDataUrl !== undefined) {
             setAvatarDataUrl(res.payload.avatarDataUrl)
           }
@@ -175,6 +185,7 @@ export default function App() {
             categories,
             transactions,
             avatarDataUrl,
+            cardItems,
           ).then(() => {
             setSyncStatus('synced')
           })
@@ -200,6 +211,10 @@ export default function App() {
   }, [avatarDataUrl])
 
   useEffect(() => {
+    saveCardItems(cardItems)
+  }, [cardItems])
+
+  useEffect(() => {
     if (!isAuthorized || !authSession || !initialCloudPullDoneRef.current) return
     if (skipNextAutoUploadRef.current) {
       skipNextAutoUploadRef.current = false
@@ -209,7 +224,7 @@ export default function App() {
     const timer = window.setTimeout(() => {
       setSyncStatus('syncing')
       setSyncError(null)
-      uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl)
+      uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl, cardItems)
         .then(() => setSyncStatus('synced'))
         .catch((err) => {
           setSyncStatus('error')
@@ -218,7 +233,7 @@ export default function App() {
     }, 1200)
 
     return () => window.clearTimeout(timer)
-  }, [categories, transactions, avatarDataUrl, isAuthorized, authSession])
+  }, [categories, transactions, avatarDataUrl, cardItems, isAuthorized, authSession])
 
   useEffect(() => {
     saveWebAlertsEnabled(webAlertsEnabled)
@@ -229,7 +244,7 @@ export default function App() {
     setSyncStatus('syncing')
     setSyncError(null)
     try {
-      await uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl)
+      await uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl, cardItems)
       setSyncStatus('synced')
       showToast('Dados sincronizados no Supabase!')
     } catch (err) {
@@ -265,6 +280,11 @@ export default function App() {
   const creditCardsInMonth = useMemo(
     () => monthTransactions.filter((t) => t.type === 'expense' && t.isCreditCard),
     [monthTransactions],
+  )
+
+  const monthCardItems = useMemo(
+    () => cardItems.filter((it) => it.monthKey === monthKey),
+    [cardItems, monthKey],
   )
 
   const alertTransactions = useMemo(() => {
@@ -424,6 +444,93 @@ export default function App() {
     showToast(
       `${created.length} ${created.length === 1 ? 'lançamento importado' : 'lançamentos importados'} com sucesso!`,
     )
+  }
+
+  function handleSyncCardTotalToMonthly(newTotal: number, targetMonthKey: string = monthKey) {
+    const rounded = Math.round(newTotal * 100) / 100
+    setTransactions((prev) => {
+      const existingCard = prev.find(
+        (t) => t.type === 'expense' && t.isCreditCard && t.date.startsWith(targetMonthKey),
+      )
+      if (existingCard) {
+        return prev.map((t) =>
+          t.id === existingCard.id ? { ...t, amount: rounded } : t,
+        )
+      }
+      return [
+        {
+          id: crypto.randomUUID(),
+          type: 'expense',
+          amount: rounded,
+          description: 'Banco do Brasil',
+          categoryId: 'exp-cartao',
+          date: `${targetMonthKey}-11`,
+          status: 'pending',
+          isFixed: true,
+          isCreditCard: true,
+          cardBrand: 'VISA',
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]
+    })
+    showToast(`Fatura no Painel atualizada para ${formatCurrency(rounded)}.`)
+  }
+
+  function handleImportCardStatement(
+    items: Omit<CreditCardItem, 'id' | 'createdAt'>[],
+    targetMonthKey: string,
+    updatePanelTotal: boolean,
+  ) {
+    if (items.length === 0) return
+    const nowIso = new Date().toISOString()
+    const created: CreditCardItem[] = items.map((it) => ({
+      ...it,
+      id: crypto.randomUUID(),
+      createdAt: nowIso,
+    }))
+
+    const nextAllCardItems = [...created, ...cardItems]
+    setCardItems(nextAllCardItems)
+
+    if (updatePanelTotal) {
+      const monthSum = nextAllCardItems
+        .filter((it) => it.monthKey === targetMonthKey)
+        .reduce((s, it) => s + it.amount, 0)
+      handleSyncCardTotalToMonthly(monthSum, targetMonthKey)
+    }
+
+    setActiveView('card_statement')
+    showToast(
+      `${created.length} ${created.length === 1 ? 'compra adicionada' : 'compras adicionadas'} à fatura de ${formatMonthLabel(targetMonthKey)}!`,
+    )
+  }
+
+  function handleAddCardItem(item: Omit<CreditCardItem, 'id' | 'createdAt'>) {
+    const created: CreditCardItem = {
+      ...item,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+    }
+    setCardItems((prev) => [created, ...prev])
+    showToast('Compra adicionada à fatura do cartão.')
+  }
+
+  function handleUpdateCardItemCategory(id: string, categoryId: string) {
+    setCardItems((prev) => prev.map((it) => (it.id === id ? { ...it, categoryId } : it)))
+  }
+
+  function handleDeleteCardItem(id: string) {
+    setCardItems((prev) => prev.filter((it) => it.id !== id))
+    showToast('Item removido da fatura.')
+  }
+
+  function handleClearMonthCardItems() {
+    if (!window.confirm(`Remover todos os itens detalhados da fatura de ${formatMonthLabel(monthKey)}?`)) {
+      return
+    }
+    setCardItems((prev) => prev.filter((it) => it.monthKey !== monthKey))
+    showToast('Itens detalhados da fatura removidos.')
   }
 
   function handleConfirmPayment(payload: PayConfirmPayload) {
@@ -649,6 +756,9 @@ export default function App() {
         }
         setCategories(data.categories)
         setTransactions(data.transactions)
+        if (Array.isArray(data.cardItems)) {
+          setCardItems(data.cardItems)
+        }
         showToast('Backup restaurado com sucesso.')
       } catch {
         showToast('Não foi possível ler o arquivo de backup.')
@@ -721,14 +831,42 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setActiveView('dashboard')
                 setFilter('all')
                 setSelectedCategoryId(null)
                 setIsMobileMenuOpen(false)
               }}
-              className="flex w-full items-center gap-3 rounded-xl bg-blue-500/12 px-3 py-2 text-sm font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400"
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${
+                activeView === 'dashboard'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
             >
               <LayoutDashboard className="h-4 w-4" />
               Painel
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('card_statement')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm transition ${
+                activeView === 'card_statement'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <CreditCard className="h-4 w-4 text-sky-500" />
+                Fatura do Cartão
+              </span>
+              {monthCardItems.length > 0 && (
+                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {monthCardItems.length}
+                </span>
+              )}
             </button>
 
             <button
@@ -774,6 +912,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setImportDefaultDest(activeView === 'card_statement' ? 'credit_card' : 'monthly')
                 setIsImportModalOpen(true)
                 setIsMobileMenuOpen(false)
               }}
@@ -827,7 +966,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => exportBackupJson(categories, transactions)}
+                  onClick={() => exportBackupJson(categories, transactions, cardItems)}
                   className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -1183,7 +1322,10 @@ export default function App() {
                 {/* Botão Importar Extrato / Fatura */}
                 <button
                   type="button"
-                  onClick={() => setIsImportModalOpen(true)}
+                  onClick={() => {
+                    setImportDefaultDest(activeView === 'card_statement' ? 'credit_card' : 'credit_card')
+                    setIsImportModalOpen(true)
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
                 >
                   <FileUp className="h-4 w-4" />
@@ -1220,50 +1362,73 @@ export default function App() {
             </div>
           )}
 
-          {/* 4 KPI Cards */}
-          <SummaryCards
-            totalIncome={totalIncome}
-            totalExpense={totalExpense}
-            paidExpense={paidExpense}
-            pendingExpense={pendingExpense}
-            pendingCount={pendingCount}
-          />
-
-          {/* Destaque do Cartão de Crédito */}
-          <CreditCardSpotlight
-            creditCards={creditCardsInMonth}
-            onPayCard={(card) => setPayingTransaction(card)}
-          />
-
-          {/* Grade principal: Lançamentos + Gráfico por categoria */}
-          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-            <div className="lg:col-span-7 xl:col-span-8">
-              <TransactionList
-                transactions={monthTransactions}
-                categories={categories}
-                filter={filter}
-                onFilterChange={setFilter}
-                selectedCategoryId={selectedCategoryId}
-                onClearCategoryFilter={() => setSelectedCategoryId(null)}
-                onPayClick={(tx) => setPayingTransaction(tx)}
-                onReopenStatus={handleReopenStatus}
-                onEdit={(tx) => {
-                  setEditingTransaction(tx)
-                  setIsTxModalOpen(true)
-                }}
-                onDelete={handleDeleteTransaction}
+          {activeView === 'card_statement' ? (
+            <CreditCardStatementView
+              monthKey={monthKey}
+              categories={categories}
+              cardTransaction={creditCardsInMonth[0] ?? null}
+              items={monthCardItems}
+              onOpenImportForCard={() => {
+                setImportDefaultDest('credit_card')
+                setIsImportModalOpen(true)
+              }}
+              onPayCard={(tx) => setPayingTransaction(tx)}
+              onAddCardItem={handleAddCardItem}
+              onUpdateCardItemCategory={handleUpdateCardItemCategory}
+              onDeleteCardItem={handleDeleteCardItem}
+              onClearMonthCardItems={handleClearMonthCardItems}
+              onSyncTotalToMonthly={(total) => handleSyncCardTotalToMonthly(total, monthKey)}
+            />
+          ) : (
+            <>
+              {/* 4 KPI Cards */}
+              <SummaryCards
+                totalIncome={totalIncome}
+                totalExpense={totalExpense}
+                paidExpense={paidExpense}
+                pendingExpense={pendingExpense}
+                pendingCount={pendingCount}
               />
-            </div>
 
-            <div className="lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
-              <CategoryBreakdown
-                transactions={monthTransactions}
-                categories={categories}
-                selectedCategoryId={selectedCategoryId}
-                onSelectCategory={setSelectedCategoryId}
+              {/* Destaque do Cartão de Crédito */}
+              <CreditCardSpotlight
+                creditCards={creditCardsInMonth}
+                detailedItemCount={monthCardItems.length}
+                onPayCard={(card) => setPayingTransaction(card)}
+                onOpenStatement={() => setActiveView('card_statement')}
               />
-            </div>
-          </div>
+
+              {/* Grade principal: Lançamentos + Gráfico por categoria */}
+              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+                <div className="lg:col-span-7 xl:col-span-8">
+                  <TransactionList
+                    transactions={monthTransactions}
+                    categories={categories}
+                    filter={filter}
+                    onFilterChange={setFilter}
+                    selectedCategoryId={selectedCategoryId}
+                    onClearCategoryFilter={() => setSelectedCategoryId(null)}
+                    onPayClick={(tx) => setPayingTransaction(tx)}
+                    onReopenStatus={handleReopenStatus}
+                    onEdit={(tx) => {
+                      setEditingTransaction(tx)
+                      setIsTxModalOpen(true)
+                    }}
+                    onDelete={handleDeleteTransaction}
+                  />
+                </div>
+
+                <div className="lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
+                  <CategoryBreakdown
+                    transactions={monthTransactions}
+                    categories={categories}
+                    selectedCategoryId={selectedCategoryId}
+                    onSelectCategory={setSelectedCategoryId}
+                  />
+                </div>
+              </div>
+            </>
+          )}
         </main>
       </div>
 
@@ -1322,11 +1487,15 @@ export default function App() {
 
       <SmartImportModal
         isOpen={isImportModalOpen}
+        monthKey={monthKey}
+        defaultDestination={importDefaultDest}
         categories={categories}
         existingTransactions={transactions}
+        existingCardItems={cardItems}
         onClose={() => setIsImportModalOpen(false)}
         onOpenSettings={() => setIsSettingsOpen(true)}
-        onImportConfirm={handleBatchImport}
+        onImportMonthly={handleBatchImport}
+        onImportCardStatement={handleImportCardStatement}
       />
 
       <SettingsModal

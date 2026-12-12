@@ -1,16 +1,18 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  CreditCard,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
   KeyRound,
+  LayoutDashboard,
   Loader2,
   Sparkles,
   UploadCloud,
   X,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   extractTransactionsFromDocument,
   loadGeminiApiKey,
@@ -21,8 +23,10 @@ import {
   parseOfxContent,
   type ParsedImportItem,
 } from '../services/importParser'
-import type { Category, Transaction } from '../types/finance'
-import { formatCurrency } from '../utils/format'
+import type { Category, CreditCardItem, Transaction } from '../types/finance'
+import { formatCurrency, formatMonthLabel } from '../utils/format'
+
+export type ImportDestination = 'monthly' | 'credit_card'
 
 interface ReviewRow extends ParsedImportItem {
   selected: boolean
@@ -31,11 +35,19 @@ interface ReviewRow extends ParsedImportItem {
 
 interface SmartImportModalProps {
   isOpen: boolean
+  monthKey: string
+  defaultDestination: ImportDestination
   categories: Category[]
   existingTransactions: Transaction[]
+  existingCardItems: CreditCardItem[]
   onClose: () => void
   onOpenSettings: () => void
-  onImportConfirm: (items: Omit<Transaction, 'id' | 'createdAt'>[]) => void
+  onImportMonthly: (items: Omit<Transaction, 'id' | 'createdAt'>[]) => void
+  onImportCardStatement: (
+    items: Omit<CreditCardItem, 'id' | 'createdAt'>[],
+    targetMonthKey: string,
+    updatePanelTotal: boolean,
+  ) => void
 }
 
 function checkPossibleDuplicate(
@@ -57,12 +69,18 @@ function checkPossibleDuplicate(
 
 export function SmartImportModal({
   isOpen,
+  monthKey,
+  defaultDestination,
   categories,
   existingTransactions,
+  existingCardItems,
   onClose,
   onOpenSettings,
-  onImportConfirm,
+  onImportMonthly,
+  onImportCardStatement,
 }: SmartImportModalProps) {
+  const [destination, setDestination] = useState<ImportDestination>(defaultDestination)
+  const [updatePanelTotal, setUpdatePanelTotal] = useState(true)
   const [rows, setRows] = useState<ReviewRow[]>([])
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState('')
@@ -70,6 +88,13 @@ export function SmartImportModal({
   const [sourceName, setSourceName] = useState('')
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (isOpen) {
+      setDestination(defaultDestination)
+      setUpdatePanelTotal(true)
+    }
+  }, [isOpen, defaultDestination])
 
   if (!isOpen) return null
 
@@ -134,7 +159,15 @@ export function SmartImportModal({
       }
 
       const reviewRows: ReviewRow[] = parsed.map((item) => {
-        const dup = checkPossibleDuplicate(item, existingTransactions)
+        const dup =
+          destination === 'credit_card'
+            ? existingCardItems.some(
+                (ex) =>
+                  ex.monthKey === monthKey &&
+                  Math.abs(ex.amount - item.amount) < 0.02 &&
+                  ex.date === item.date,
+              )
+            : checkPossibleDuplicate(item, existingTransactions)
         return {
           ...item,
           isPossibleDuplicate: dup,
@@ -169,18 +202,32 @@ export function SmartImportModal({
 
   function handleConfirmImport() {
     if (selectedRows.length === 0) return
-    const payload: Omit<Transaction, 'id' | 'createdAt'>[] = selectedRows.map((r) => ({
-      type: r.type,
-      amount: r.amount,
-      description: r.description.trim() || 'Lançamento importado',
-      categoryId: r.categoryId,
-      date: r.date,
-      status: r.status,
-      paidAt: r.status === 'paid' ? r.date : undefined,
-      isFixed: false,
-      isCreditCard: r.categoryId === 'exp-cartao',
-    }))
-    onImportConfirm(payload)
+
+    if (destination === 'credit_card') {
+      const cardPayload: Omit<CreditCardItem, 'id' | 'createdAt'>[] = selectedRows.map((r) => ({
+        monthKey,
+        cardName: 'Banco do Brasil',
+        description: r.description.trim() || 'Compra no cartão',
+        amount: r.amount,
+        date: r.date,
+        categoryId: r.categoryId === 'exp-cartao' ? 'exp-outros' : r.categoryId,
+      }))
+      onImportCardStatement(cardPayload, monthKey, updatePanelTotal)
+    } else {
+      const payload: Omit<Transaction, 'id' | 'createdAt'>[] = selectedRows.map((r) => ({
+        type: r.type,
+        amount: r.amount,
+        description: r.description.trim() || 'Lançamento importado',
+        categoryId: r.categoryId,
+        date: r.date,
+        status: r.status,
+        paidAt: r.status === 'paid' ? r.date : undefined,
+        isFixed: false,
+        isCreditCard: r.categoryId === 'exp-cartao',
+      }))
+      onImportMonthly(payload)
+    }
+
     setRows([])
     setSourceName('')
     onClose()
@@ -228,6 +275,65 @@ export function SmartImportModal({
 
         {/* Corpo */}
         <div className="flex-1 space-y-4 overflow-y-auto p-6">
+          {/* Seletor de destino: Fatura do Cartão vs. Lançamentos do Mês */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setDestination('credit_card')}
+              className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
+                destination === 'credit_card'
+                  ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/30'
+                  : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-[#070c18]'
+              }`}
+            >
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
+                <CreditCard className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  Fatura do Cartão ({formatMonthLabel(monthKey)})
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Detalha as compras na tela separada do cartão, sem duplicar no Painel
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDestination('monthly')}
+              className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
+                destination === 'monthly'
+                  ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/30'
+                  : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-[#070c18]'
+              }`}
+            >
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
+                <LayoutDashboard className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  Lançamentos do Mês (Conta / Boletos)
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Adiciona direto nas despesas e ganhos mensais do Painel
+                </p>
+              </div>
+            </button>
+          </div>
+
+          {destination === 'credit_card' && (
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-[#070c18] dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={updatePanelTotal}
+                onChange={(e) => setUpdatePanelTotal(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-blue-600"
+              />
+              Atualizar automaticamente o valor total da fatura do Banco do Brasil no Painel principal
+            </label>
+          )}
+
           {/* Status da Gemini API Key */}
           {!hasApiKey && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-300">

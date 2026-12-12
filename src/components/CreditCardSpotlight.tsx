@@ -1,13 +1,20 @@
-import { CheckCircle2, CreditCard, Info } from 'lucide-react'
+import { CheckCircle2, CreditCard, Info, ListFilter } from 'lucide-react'
 import type { Transaction } from '../types/finance'
 import { formatCurrency, formatDayWithWeekday, getDueInfo, getRemainingAmount } from '../utils/format'
 
 interface CreditCardSpotlightProps {
   creditCards: Transaction[]
+  detailedItemCount: number
   onPayCard: (tx: Transaction) => void
+  onOpenStatement: () => void
 }
 
-export function CreditCardSpotlight({ creditCards, onPayCard }: CreditCardSpotlightProps) {
+export function CreditCardSpotlight({
+  creditCards,
+  detailedItemCount,
+  onPayCard,
+  onOpenStatement,
+}: CreditCardSpotlightProps) {
   if (creditCards.length === 0) return null
 
   return (
@@ -90,21 +97,34 @@ export function CreditCardSpotlight({ creditCards, onPayCard }: CreditCardSpotli
                   )}
                 </div>
 
-                {isPaid ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 px-3.5 py-2 text-xs font-semibold text-emerald-300">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Pagamento efetivado
-                  </span>
-                ) : (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onPayCard(card)}
-                    className="inline-flex items-center gap-2 rounded-xl bg-teal-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-teal-400"
+                    onClick={onOpenStatement}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
                   >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Pagar fatura / Pagamento parcial
+                    <ListFilter className="h-4 w-4" />
+                    {detailedItemCount > 0
+                      ? `Ver fatura (${detailedItemCount} itens)`
+                      : 'Detalhar fatura'}
                   </button>
-                )}
+
+                  {isPaid ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 px-3.5 py-2.5 text-xs font-semibold text-emerald-300">
+                      <CheckCircle2 className="h-4 w-4" />
+                      Pagamento efetivado
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onPayCard(card)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-teal-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-teal-400"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Pagar fatura / Pagamento parcial
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

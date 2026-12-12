@@ -1,4 +1,4 @@
-import type { Category, Transaction } from '../types/finance'
+import type { Category, CreditCardItem, Transaction } from '../types/finance'
 
 export const SUPABASE_URL = 'https://shrfbvhyrjojgnfhjeei.supabase.co'
 export const SUPABASE_PUBLISHABLE_KEY =
@@ -30,6 +30,7 @@ export interface FinanceCloudPayload {
   updatedAt: string
   categories: Category[]
   transactions: Transaction[]
+  cardItems?: CreditCardItem[]
   avatarDataUrl?: string
 }
 
@@ -369,14 +370,16 @@ export async function uploadFinanceCloudBackup(
   categories: Category[],
   transactions: Transaction[],
   avatarDataUrl?: string,
+  cardItems?: CreditCardItem[],
 ): Promise<{ syncedAt: string }> {
   const fresh = await refreshAccessTokenIfNeeded(session)
   const nowIso = new Date().toISOString()
   const payload: FinanceCloudPayload = {
-    version: 2,
+    version: 3,
     updatedAt: nowIso,
     categories,
     transactions,
+    cardItems: cardItems ?? [],
     avatarDataUrl: avatarDataUrl || undefined,
   }
 

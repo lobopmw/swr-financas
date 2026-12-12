@@ -44,9 +44,22 @@ export interface Transaction {
   createdAt: string
 }
 
+export interface CreditCardItem {
+  id: string
+  monthKey: string // YYYY-MM da fatura
+  cardName: string
+  description: string
+  amount: number
+  date: string // YYYY-MM-DD da compra
+  categoryId: string
+  installment?: string
+  createdAt: string
+}
+
 export interface BackupData {
   version: number
   exportedAt: string
   categories: Category[]
   transactions: Transaction[]
+  cardItems?: CreditCardItem[]
 }
