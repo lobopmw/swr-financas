@@ -312,7 +312,7 @@ export function TransactionModal({
                 onChange={(e) => setIsFixed(e.target.checked)}
                 className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
               />
-              Fixo mensal
+              Fixo mensal (repete 12 meses)
             </label>
           </div>
 

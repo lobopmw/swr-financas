@@ -424,25 +424,121 @@ export default function App() {
     }
   }, [monthTransactions])
 
+  function buildFixedRecurrences(
+    source: Omit<Transaction, 'id' | 'createdAt'>,
+    existing: Transaction[],
+    monthsAhead = 12,
+  ): Transaction[] {
+    if (!source.isFixed || source.isCreditCard) return []
+    const baseMonth = source.budgetMonth || source.date.slice(0, 7)
+    const nowIso = new Date().toISOString()
+
+    // Indexa assinaturas já existentes por mês (evita duplicatas)
+    const existingKeys = new Set(
+      existing.map(
+        (t) =>
+          `${getTransactionMonthKey(t)}|${t.type}|${t.categoryId}|${t.description.trim().toLowerCase()}`,
+      ),
+    )
+
+    const generated: Transaction[] = []
+    for (let i = 1; i <= monthsAhead; i++) {
+      const targetMonth = shiftMonthKey(baseMonth, i)
+      const sig = `${targetMonth}|${source.type}|${source.categoryId}|${source.description.trim().toLowerCase()}`
+      if (existingKeys.has(sig)) continue
+      existingKeys.add(sig)
+
+      generated.push({
+        id: crypto.randomUUID(),
+        type: source.type,
+        amount: source.amount,
+        description: source.description,
+        categoryId: source.categoryId,
+        date: moveDateToMonth(source.date, targetMonth),
+        status: 'pending',
+        isFixed: true,
+        createdAt: nowIso,
+      })
+    }
+
+    return generated
+  }
+
   function handleSaveTransaction(
     data: Omit<Transaction, 'id' | 'createdAt'>,
     editingId?: string,
   ) {
+    let nextTransactions: Transaction[]
+    let recurrencesAdded = 0
+
     if (editingId) {
-      setTransactions((prev) =>
-        prev.map((t) => (t.id === editingId ? { ...t, ...data } : t)),
+      const updated = transactions.map((t) => (t.id === editingId ? { ...t, ...data } : t))
+      const extra = buildFixedRecurrences(data, updated, 12)
+      recurrencesAdded = extra.length
+      nextTransactions = [...extra, ...updated]
+      setTransactions(nextTransactions)
+      showToast(
+        recurrencesAdded > 0
+          ? `Lançamento atualizado e projetado para +${recurrencesAdded} meses.`
+          : 'Lançamento atualizado.',
       )
-      showToast('Lançamento atualizado.')
     } else {
       const newTx: Transaction = {
         ...data,
         id: crypto.randomUUID(),
         createdAt: new Date().toISOString(),
       }
-      setTransactions((prev) => [newTx, ...prev])
-      showToast(data.type === 'income' ? 'Ganho adicionado.' : 'Despesa adicionada.')
+      const withNew = [newTx, ...transactions]
+      const extra = buildFixedRecurrences(data, withNew, 12)
+      recurrencesAdded = extra.length
+      nextTransactions = [...extra, ...withNew]
+      setTransactions(nextTransactions)
+      showToast(
+        recurrencesAdded > 0
+          ? `${data.type === 'income' ? 'Ganho' : 'Despesa'} adicionado e repetido nos próximos ${recurrencesAdded} meses!`
+          : data.type === 'income'
+            ? 'Ganho adicionado.'
+            : 'Despesa adicionada.',
+      )
+    }
+
+    if (recurrencesAdded > 0 && authSession) {
+      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, cardItems)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
     }
     setEditingTransaction(null)
+  }
+
+  function handleProjectAllFixedFor12Months() {
+    const fixedInCurrentMonth = monthTransactions.filter((t) => t.isFixed && !t.isCreditCard)
+    if (fixedInCurrentMonth.length === 0) {
+      showToast(`Não há lançamentos fixos em ${formatMonthLabel(monthKey)}.`)
+      return
+    }
+
+    let working = [...transactions]
+    let totalAdded = 0
+    for (const fixedTx of fixedInCurrentMonth) {
+      const extra = buildFixedRecurrences(fixedTx, working, 12)
+      if (extra.length > 0) {
+        working = [...extra, ...working]
+        totalAdded += extra.length
+      }
+    }
+
+    if (totalAdded === 0) {
+      showToast('Todos os lançamentos fixos já estão projetados para os próximos 12 meses.')
+      return
+    }
+
+    setTransactions(working)
+    if (authSession) {
+      uploadFinanceCloudBackup(authSession, categories, working, avatarDataUrl, cardItems)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => {})
+    }
+    showToast(`${totalAdded} lançamentos fixos projetados para os próximos 12 meses!`)
   }
 
   function handleBatchImport(items: Omit<Transaction, 'id' | 'createdAt'>[]) {
@@ -1097,6 +1193,18 @@ export default function App() {
             >
               <FileUp className="h-4 w-4 text-indigo-400" />
               Importar Extrato / PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                handleProjectAllFixedFor12Months()
+                setIsMobileMenuOpen(false)
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-teal-700 transition hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-500/10"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Projetar fixos (12 meses)
             </button>
 
             {previousFixedTransactions.length > 0 && (
