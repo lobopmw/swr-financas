@@ -1,11 +1,13 @@
 import {
   Bell,
   BellRing,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Cloud,
   CloudOff,
   Copy,
+  Database,
   Download,
   ExternalLink,
   FileUp,
@@ -85,6 +87,7 @@ export default function App() {
   const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false)
   const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() => Boolean(loadGeminiApiKey()))
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [avatarDataUrl, setAvatarDataUrl] = useState<string>(loadAvatar)
@@ -696,7 +699,7 @@ export default function App() {
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between p-4">
-      <div className="space-y-6">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-0.5">
         <div className="flex items-center justify-between px-1 pt-1">
           <SwrLogo />
           <button
@@ -709,10 +712,10 @@ export default function App() {
           </button>
         </div>
 
-        {/* Navegação principal */}
+        {/* 1. Principal */}
         <div>
-          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
-            Navegação
+          <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+            Principal
           </p>
           <nav className="space-y-1">
             <button
@@ -722,7 +725,7 @@ export default function App() {
                 setSelectedCategoryId(null)
                 setIsMobileMenuOpen(false)
               }}
-              className="flex w-full items-center gap-3 rounded-xl bg-blue-500/12 px-3 py-2.5 text-sm font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400"
+              className="flex w-full items-center gap-3 rounded-xl bg-blue-500/12 px-3 py-2 text-sm font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400"
             >
               <LayoutDashboard className="h-4 w-4" />
               Painel
@@ -731,35 +734,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setEditingTransaction(null)
-                setIsTxModalOpen(true)
-                setIsMobileMenuOpen(false)
-              }}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            >
-              <Plus className="h-4 w-4" />
-              Novo lançamento
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsImportModalOpen(true)
-                setIsMobileMenuOpen(false)
-              }}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            >
-              <FileUp className="h-4 w-4 text-indigo-400" />
-              Importar Extrato / PDF
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
                 setIsAlertsDrawerOpen(true)
                 setIsMobileMenuOpen(false)
               }}
-              className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+              className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
               <span className="flex items-center gap-3">
                 <Bell className="h-4 w-4 text-amber-500" />
@@ -775,10 +753,112 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setEditingTransaction(null)
+                setIsTxModalOpen(true)
+                setIsMobileMenuOpen(false)
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            >
+              <Plus className="h-4 w-4 text-blue-500" />
+              Novo lançamento
+            </button>
+          </nav>
+        </div>
+
+        {/* 2. Dados & Importação */}
+        <div>
+          <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+            Dados & Importação
+          </p>
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                setIsImportModalOpen(true)
+                setIsMobileMenuOpen(false)
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            >
+              <FileUp className="h-4 w-4 text-indigo-400" />
+              Importar Extrato / PDF
+            </button>
+
+            {previousFixedTransactions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleCopyFixedFromPreviousMonth()
+                  setIsMobileMenuOpen(false)
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-teal-700 transition hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-500/10"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copiar fixos do mês anterior
+              </button>
+            )}
+
+            {/* Submenu recolhível para Exportar & Backup */}
+            <button
+              type="button"
+              onClick={() => setIsBackupMenuOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            >
+              <span className="flex items-center gap-3">
+                <Database className="h-4 w-4 text-slate-400" />
+                Exportar & Backup
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                  isBackupMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {isBackupMenuOpen && (
+              <div className="ml-4 space-y-0.5 border-l border-slate-200 pl-2.5 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={monthTransactions.length === 0}
+                  onClick={() => exportMonthCsv(monthKey, monthTransactions, categories)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Exportar CSV do mês
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBackupJson(categories, transactions)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Baixar backup JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Restaurar backup
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 3. Sistema */}
+        <div>
+          <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+            Sistema
+          </p>
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => {
                 setIsCatModalOpen(true)
                 setIsMobileMenuOpen(false)
               }}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
               <FolderCog className="h-4 w-4" />
               Categorias
@@ -790,7 +870,7 @@ export default function App() {
                 setIsSettingsOpen(true)
                 setIsMobileMenuOpen(false)
               }}
-              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
               <span className="flex items-center gap-3">
                 <Settings className="h-4 w-4 text-indigo-400" />
@@ -810,73 +890,23 @@ export default function App() {
                   setIsAdminModalOpen(true)
                   setIsMobileMenuOpen(false)
                 }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
               >
                 <Shield className="h-4 w-4 text-teal-500" />
                 Usuários (Admin)
               </button>
             )}
-          </nav>
-        </div>
-
-        {/* Ferramentas rápidas */}
-        <div>
-          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
-            Dados & Rotina
-          </p>
-          <div className="space-y-1">
-            {previousFixedTransactions.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  handleCopyFixedFromPreviousMonth()
-                  setIsMobileMenuOpen(false)
-                }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-teal-700 transition hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-500/10"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                Copiar fixos do mês anterior
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={monthTransactions.length === 0}
-              onClick={() => exportMonthCsv(monthKey, monthTransactions, categories)}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Exportar CSV do mês
-            </button>
-
-            <button
-              type="button"
-              onClick={() => exportBackupJson(categories, transactions)}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Baixar backup JSON
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Restaurar backup
-            </button>
           </div>
         </div>
 
-        {/* Ecossistema SWR */}
+        {/* 4. Ecossistema SWR */}
         <div>
-          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+          <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
             Ecossistema SWR
           </p>
           <a
             href="https://lobopmw.github.io/swr-compras-web/"
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-800 dark:bg-[#0d1424] dark:text-slate-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-400"
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-800 dark:bg-[#0d1424] dark:text-slate-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-400"
           >
             <span className="flex items-center gap-2">
               <ShoppingCart className="h-4 w-4 text-emerald-500" />
