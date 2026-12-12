@@ -26,7 +26,7 @@ import { AuthGateScreen } from './components/AuthGateScreen'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
-import { DueAlertsBanner } from './components/DueAlertsBanner'
+import { DueAlertsDrawer } from './components/DueAlertsBanner'
 import { PayTransactionModal, type PayConfirmPayload } from './components/PayTransactionModal'
 import { ProfileModal } from './components/ProfileModal'
 import { SummaryCards } from './components/SummaryCards'
@@ -75,6 +75,7 @@ export default function App() {
   const [syncError, setSyncError] = useState<string | null>(null)
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
+  const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [avatarDataUrl, setAvatarDataUrl] = useState<string>(loadAvatar)
 
@@ -714,6 +715,25 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setIsAlertsDrawerOpen(true)
+                setIsMobileMenuOpen(false)
+              }}
+              className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            >
+              <span className="flex items-center gap-3">
+                <Bell className="h-4 w-4 text-amber-500" />
+                Alertas
+              </span>
+              {alertTransactions.length > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">
+                  {alertTransactions.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setIsCatModalOpen(true)
                 setIsMobileMenuOpen(false)
               }}
@@ -988,13 +1008,17 @@ export default function App() {
                   </button>
 
                   {alertTransactions.length > 0 && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-500/30 dark:text-amber-300">
+                    <button
+                      type="button"
+                      onClick={() => setIsAlertsDrawerOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-500/30 transition hover:bg-amber-500/25 dark:text-amber-300"
+                    >
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                       {alertTransactions.length}{' '}
                       {alertTransactions.length === 1
                         ? 'vencimento em alerta'
                         : 'vencimentos em alerta'}
-                    </span>
+                    </button>
                   )}
                 </div>
               </div>
@@ -1088,16 +1112,6 @@ export default function App() {
             pendingCount={pendingCount}
           />
 
-          {/* Alertas de vencimento */}
-          <DueAlertsBanner
-            alertTransactions={alertTransactions}
-            webAlertsEnabled={webAlertsEnabled}
-            notificationPermission={notificationPermission}
-            onToggleWebAlerts={handleToggleWebAlerts}
-            onTestWebAlert={() => sendWebNotification(alertTransactions)}
-            onPayClick={(tx) => setPayingTransaction(tx)}
-          />
-
           {/* Destaque do Cartão de Crédito */}
           <CreditCardSpotlight
             creditCards={creditCardsInMonth}
@@ -1143,6 +1157,23 @@ export default function App() {
         accept="application/json"
         onChange={handleImportBackup}
         className="hidden"
+      />
+
+      {/* Central de Alertas (painel lateral) */}
+      <DueAlertsDrawer
+        isOpen={isAlertsDrawerOpen}
+        currentMonthKey={monthKey}
+        alertTransactions={alertTransactions}
+        webAlertsEnabled={webAlertsEnabled}
+        notificationPermission={notificationPermission}
+        onClose={() => setIsAlertsDrawerOpen(false)}
+        onToggleWebAlerts={handleToggleWebAlerts}
+        onTestWebAlert={() => sendWebNotification(alertTransactions)}
+        onPayClick={(tx) => setPayingTransaction(tx)}
+        onGoToMonth={(targetMonth) => {
+          setMonthKey(targetMonth)
+          setSelectedCategoryId(null)
+        }}
       />
 
       {/* Modais */}
