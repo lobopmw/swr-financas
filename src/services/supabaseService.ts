@@ -37,20 +37,30 @@ export interface FinanceCloudPayload {
 async function fetchWithTimeout(
   url: string,
   options: RequestInit,
-  timeoutMs = 8000,
+  timeoutMs = 15000,
+  retries = 1,
 ): Promise<Response> {
-  const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    return await fetch(url, { ...options, signal: controller.signal })
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Tempo esgotado ao conectar ao Supabase. Trabalhando com dados locais.')
+  let lastError: unknown
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      return await fetch(url, { ...options, signal: controller.signal })
+    } catch (err) {
+      lastError = err
+      if (attempt < retries) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1200))
+        continue
+      }
+    } finally {
+      window.clearTimeout(timer)
     }
-    throw new Error('Sem resposta do Supabase no momento. Seus dados continuam salvos localmente.')
-  } finally {
-    window.clearTimeout(timer)
   }
+
+  if (lastError instanceof DOMException && lastError.name === 'AbortError') {
+    throw new Error('Tempo esgotado ao conectar ao Supabase. Trabalhando com dados locais.')
+  }
+  throw new Error('Sem resposta do Supabase no momento. Seus dados continuam salvos localmente.')
 }
 
 function baseHeaders(accessToken?: string): Record<string, string> {
@@ -151,7 +161,7 @@ export async function refreshAccessTokenIfNeeded(
         headers: baseHeaders(),
         body: JSON.stringify({ refresh_token: session.refreshToken }),
       },
-      7000,
+      12000,
     )
   } catch {
     return session
@@ -184,7 +194,7 @@ export async function fetchMyProfile(
         method: 'GET',
         headers: baseHeaders(fresh.accessToken),
       },
-      7000,
+      12000,
     )
   } catch {
     return fresh.profile
