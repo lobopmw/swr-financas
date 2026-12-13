@@ -349,6 +349,88 @@ export async function adminUpdateUserAccess(
   if (!resp.ok) throw new Error(await parseError(resp, 'Erro ao atualizar acesso.'))
 }
 
+/** Só quem está pedindo acesso (is_active = false). Leve, para checar a cada minuto. */
+export async function adminListPendingUsers(session: AuthSession): Promise<UserProfile[]> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const resp = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?is_active=eq.false&select=id,email,full_name,role,is_active,created_at&order=created_at.desc`,
+    { method: 'GET', headers: baseHeaders(fresh.accessToken) },
+  )
+  if (!resp.ok) throw new Error(await parseError(resp, 'Erro ao carregar solicitações.'))
+  const rows = await resp.json()
+  if (!Array.isArray(rows)) return []
+  return rows.map((row) => ({
+    id: row.id,
+    email: row.email || '',
+    fullName: row.full_name || '',
+    role: row.role === 'admin' ? 'admin' : 'user',
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at,
+  }))
+}
+
+export interface AdminCreateUserResult {
+  profile: UserProfile
+  /** true quando o Supabase exige confirmar o e-mail antes do primeiro login. */
+  needsEmailConfirmation: boolean
+}
+
+/**
+ * Cria a conta pelo cadastro público (signup) SEM trocar a sessão do admin:
+ * a resposta do signup é descartada (nada é salvo) e, em seguida, o admin
+ * libera o acesso e define o papel pela RPC. A senha não é guardada.
+ */
+export async function adminCreateUser(
+  adminSession: AuthSession,
+  input: { fullName: string; email: string; password: string; role: 'admin' | 'user'; isActive: boolean },
+): Promise<AdminCreateUserResult> {
+  const cleanEmail = input.email.trim().toLowerCase()
+  const cleanName = input.fullName.trim()
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+    method: 'POST',
+    headers: baseHeaders(),
+    body: JSON.stringify({ email: cleanEmail, password: input.password, data: { full_name: cleanName } }),
+  })
+  if (!resp.ok) throw new Error(await parseError(resp, 'Não foi possível criar o usuário.'))
+  const data = await resp.json()
+  const user = data?.user ?? data
+  const newUserId: string | undefined = user?.id
+  if (!newUserId) throw new Error('Usuário criado, mas o servidor não devolveu o ID.')
+  if (Array.isArray(user?.identities) && user.identities.length === 0) {
+    throw new Error('Este e-mail já tem cadastro. Procure a pessoa na lista de usuários.')
+  }
+  const needsEmailConfirmation = !data?.access_token && !user?.email_confirmed_at && !user?.confirmed_at
+
+  // O perfil é criado por gatilho no cadastro; tenta algumas vezes se ainda não existir.
+  let lastErr: unknown = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await adminUpdateUserAccess(adminSession, newUserId, { isActive: input.isActive, role: input.role })
+      lastErr = null
+      break
+    } catch (err) {
+      lastErr = err
+      await new Promise((r) => setTimeout(r, 700))
+    }
+  }
+  if (lastErr) {
+    throw new Error(
+      'A conta foi criada, mas não consegui liberar o acesso agora. Ela aparece em "Solicitações pendentes": aprove por lá.',
+    )
+  }
+  return {
+    profile: {
+      id: newUserId,
+      email: cleanEmail,
+      fullName: cleanName,
+      role: input.role,
+      isActive: input.isActive,
+      createdAt: new Date().toISOString(),
+    },
+    needsEmailConfirmation,
+  }
+}
+
 export async function adminDeleteUser(
   session: AuthSession,
   targetUserId: string,

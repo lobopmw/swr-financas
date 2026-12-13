@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminUsersModal } from './components/AdminUsersModal'
+import { usePendingUsers } from './hooks/usePendingUsers'
 import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAssistantDrawer'
 import { AuthGateScreen } from './components/AuthGateScreen'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
@@ -178,6 +179,11 @@ export default function App() {
   }, [])
 
   const isAuthorized = Boolean(authSession && authSession.profile?.isActive)
+  const isAdmin = isAuthorized && authSession?.profile?.role === 'admin'
+  const { pendingCount: pendingUsersCount, refreshPending } = usePendingUsers(authSession, isAdmin, (newOnes) => {
+    const who = newOnes.length === 1 ? newOnes[0].fullName || newOnes[0].email : `${newOnes.length} pessoas`
+    showToast(`Nova solicitação de acesso: ${who}. Veja em Usuários (Admin).`)
+  })
   // A IA roda no servidor (Edge Function gemini-proxy): basta estar logado e aprovado.
   const hasGeminiKey = isAuthorized
 
@@ -1487,6 +1493,11 @@ export default function App() {
               <span className="flex items-center gap-2">
                 <Settings className="h-3.5 w-3.5 text-slate-400" />
                 Sistema
+                {pendingUsersCount > 0 && (
+                  <span className="rounded-full bg-amber-500 px-1.5 text-[10px] font-bold normal-case tracking-normal text-white">
+                    {pendingUsersCount}
+                  </span>
+                )}
               </span>
               <ChevronDown
                 className={`h-3.5 w-3.5 transition-transform ${
@@ -1539,6 +1550,11 @@ export default function App() {
                   >
                     <Shield className="h-3.5 w-3.5 text-teal-500" />
                     Usuários (Admin)
+                    {pendingUsersCount > 0 && (
+                      <span className="ml-auto rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
+                        {pendingUsersCount}
+                      </span>
+                    )}
                   </button>
                 )}
               </div>
@@ -1684,10 +1700,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(true)}
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 dark:border-slate-800 dark:text-slate-300"
+              className="relative rounded-xl border border-slate-200 p-2 text-slate-600 dark:border-slate-800 dark:text-slate-300"
               aria-label="Abrir menu"
             >
               <Menu className="h-5 w-5" />
+              {pendingUsersCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white">
+                  {pendingUsersCount}
+                </span>
+              )}
             </button>
             <SwrLogo />
           </div>
@@ -2079,7 +2100,21 @@ export default function App() {
           <AdminUsersModal
             isOpen={isAdminModalOpen}
             session={authSession}
-            onClose={() => setIsAdminModalOpen(false)}
+            onClose={() => {
+              setIsAdminModalOpen(false)
+              void refreshPending()
+            }}
+            appName="SWR Finanças"
+            appUrl="https://financas.swrdev.com.br/"
+            accent="teal"
+            subtitle="Compartilhado com o SWR Compras"
+            approvedMessage={(name) =>
+              `Oi${name.trim() ? `, ${name.trim().split(/\s+/)[0]}` : ''}! Seu acesso ao SWR Finanças foi liberado. Entre em: https://financas.swrdev.com.br/`
+            }
+            inviteMessage={() =>
+              'Oi! Use o SWR Finanças para organizar as contas do mês: https://financas.swrdev.com.br/\n\nCrie sua conta e aguarde a aprovação.'
+            }
+            onChanged={refreshPending}
           />
           <ProfileModal
             isOpen={isProfileModalOpen}
