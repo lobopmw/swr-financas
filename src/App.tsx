@@ -1228,7 +1228,7 @@ export default function App() {
 
   if (authChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#070c18] text-slate-300">
+      <div className="flex min-h-dvh items-center justify-center bg-[#070c18] text-slate-300">
         <div className="flex flex-col items-center gap-3">
           <SwrLogo />
           <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1671,9 +1671,9 @@ export default function App() {
   )
 
   return (
-    <div className="flex min-h-screen bg-slate-100 text-slate-900 transition-colors dark:bg-[#070c18] dark:text-slate-100">
+    <div className="flex min-h-dvh bg-slate-100 text-slate-900 transition-colors dark:bg-[#070c18] dark:text-slate-100">
       {/* Sidebar Desktop fixa */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#0a101f] lg:block">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#0a101f] lg:block">
         {sidebarContent}
       </aside>
 
@@ -1695,12 +1695,12 @@ export default function App() {
       {/* Área principal */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Barra mobile compacta */}
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0a101f]/95 lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0a101f]/95 lg:hidden">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(true)}
-              className="relative rounded-xl border border-slate-200 p-2 text-slate-600 dark:border-slate-800 dark:text-slate-300"
+              className="relative hidden rounded-xl border border-slate-200 p-2 text-slate-600 dark:border-slate-800 dark:text-slate-300"
               aria-label="Abrir menu"
             >
               <Menu className="h-5 w-5" />
@@ -1735,12 +1735,12 @@ export default function App() {
           </button>
         </header>
 
-        <main className="w-full flex-1 space-y-5 px-4 py-5 sm:px-6 lg:px-8 2xl:px-10">
+        <main className="w-full flex-1 space-y-4 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3 sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8 lg:pb-5 2xl:px-10">
           {/* Hero Header Card (inspirado no layout moderno) */}
-          <section className="rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-slate-50 to-blue-50/60 p-5 shadow-xs dark:border-slate-800/80 dark:bg-gradient-to-r dark:from-[#0f172a] dark:via-[#0d1629] dark:to-[#111c36] sm:p-6">
-            <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+          <section className="hero-card rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-slate-50 to-blue-50/60 p-5 shadow-xs dark:border-slate-800/80 dark:bg-gradient-to-r dark:from-[#0f172a] dark:via-[#0d1629] dark:to-[#111c36] sm:p-6">
+            <div className="flex flex-col gap-3 md:gap-5 xl:flex-row xl:items-center xl:justify-between">
               <div className="space-y-3">
-                <div>
+                <div className="hidden md:block">
                   <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
                     {activeView === 'card_statement' ? 'Fatura do Cartão' : 'Painel financeiro'}
                   </h1>
@@ -1752,8 +1752,8 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Pills de status */}
-                <div className="flex flex-wrap items-center gap-2">
+                {/* Pills de status (no celular: uma linha que desliza) */}
+                <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible [&>*]:shrink-0 [&>*]:whitespace-nowrap">
                   <button
                     type="button"
                     onClick={handleManualSync}
@@ -1815,7 +1815,7 @@ export default function App() {
               {/* Controles à direita do Hero */}
               <div className="flex flex-wrap items-center gap-2.5">
                 {/* Seletor de mês */}
-                <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/90 p-1 dark:border-slate-700/80 dark:bg-[#090f1d]">
+                <div className="flex flex-1 items-center justify-between gap-1 rounded-xl border border-slate-200 bg-white/90 p-1 dark:border-slate-700/80 dark:bg-[#090f1d] md:flex-none md:justify-start">
                   <button
                     type="button"
                     onClick={() => {
@@ -1867,7 +1867,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setShowCardAddForm((v) => !v)}
-                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-500"
+                    className="hidden items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-500 md:inline-flex"
                   >
                     <Plus className="h-4 w-4" />
                     Adicionar compra
@@ -1879,7 +1879,7 @@ export default function App() {
                       setEditingTransaction(null)
                       setIsTxModalOpen(true)
                     }}
-                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-500"
+                    className="hidden items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-500 md:inline-flex"
                   >
                     <Sparkles className="h-4 w-4" />
                     Novo lançamento
@@ -2004,6 +2004,97 @@ export default function App() {
             </>
           )}
         </main>
+
+        {/* Barra inferior (celular e tablet) */}
+        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800 dark:bg-[#0a101f]/95 lg:hidden">
+          <div className="mx-auto grid max-w-xl grid-cols-5">
+            {[
+              {
+                key: 'dashboard',
+                label: 'Painel',
+                icon: LayoutDashboard,
+                active: activeView === 'dashboard',
+                badge: 0,
+                onClick: () => {
+                  setActiveView('dashboard')
+                  window.scrollTo({ top: 0 })
+                },
+              },
+              {
+                key: 'card',
+                label: 'Fatura',
+                icon: CreditCard,
+                active: activeView === 'card_statement',
+                badge: 0,
+                onClick: () => {
+                  setActiveView('card_statement')
+                  window.scrollTo({ top: 0 })
+                },
+              },
+              {
+                key: 'alerts',
+                label: 'Alertas',
+                icon: Bell,
+                active: false,
+                badge: alertTransactions.length,
+                onClick: () => setIsAlertsDrawerOpen(true),
+              },
+              {
+                key: 'ai',
+                label: 'Assistente',
+                icon: Sparkles,
+                active: false,
+                badge: 0,
+                onClick: () => setIsAssistantOpen(true),
+              },
+              {
+                key: 'more',
+                label: 'Mais',
+                icon: Menu,
+                active: false,
+                badge: pendingUsersCount,
+                onClick: () => setIsMobileMenuOpen(true),
+              },
+            ].map((item) => {
+              const Icon = item.icon
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={item.onClick}
+                  className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+                    item.active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  {item.label}
+                  {item.badge > 0 && (
+                    <span className="absolute right-[22%] top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </nav>
+
+        {/* Botão flutuante (celular): novo lançamento / nova compra no cartão */}
+        <button
+          type="button"
+          onClick={() => {
+            if (activeView === 'card_statement') {
+              setShowCardAddForm(true)
+            } else {
+              setEditingTransaction(null)
+              setIsTxModalOpen(true)
+            }
+          }}
+          aria-label={activeView === 'card_statement' ? 'Adicionar compra' : 'Novo lançamento'}
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/40 md:hidden"
+        >
+          <Plus className="h-7 w-7" />
+        </button>
       </div>
 
       {/* Input oculto para restaurar backup */}

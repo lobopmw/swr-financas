@@ -263,7 +263,7 @@ export function SmartImportModal({
       onClick={handleResetAndClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-t-2xl bg-white shadow-2xl dark:border dark:border-slate-800 dark:bg-[#0d1424] sm:rounded-2xl"
+        className="flex max-h-[90dvh] w-full max-w-4xl flex-col rounded-t-2xl bg-white shadow-2xl dark:border dark:border-slate-800 dark:bg-[#0d1424] sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabeçalho */}

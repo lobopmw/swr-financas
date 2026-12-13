@@ -90,7 +90,7 @@ export function AuthGateScreen({
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-10 text-slate-100">
+    <div className="flex min-h-dvh items-center justify-center bg-slate-950 px-4 py-10 text-slate-100">
       <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900/95 p-7 shadow-2xl">
         <div className="mb-6 flex justify-center">
           <SwrLogo />

@@ -22,7 +22,7 @@ export function SummaryCards({
   const isOverBudget = totalIncome > 0 && totalExpense > totalIncome
 
   return (
-    <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section className="kpi-strip grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {/* 1. Ganhos */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300 dark:border-slate-800/80 dark:bg-[#0d1424] dark:hover:border-slate-700/80">
         <div className="flex items-start justify-between gap-2">

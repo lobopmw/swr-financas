@@ -13,3 +13,53 @@
       sans-serif;
   }
 }
+
+/* ---- Celular (layout enxuto) ---- */
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 767px) {
+  /* O Safari do iPhone dá zoom em campos com fonte menor que 16px */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  .hero-card {
+    padding: 0.75rem;
+  }
+}
+
+@media (max-width: 639px) {
+  /* Cartões de resumo viram uma faixa que desliza para o lado */
+  .kpi-strip {
+    display: flex;
+    gap: 0.625rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    scrollbar-width: none;
+  }
+  .kpi-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .kpi-strip > div {
+    flex: 0 0 44%;
+    scroll-snap-align: start;
+    padding: 0.75rem 0.875rem;
+  }
+  .kpi-strip > div p.text-2xl {
+    margin-top: 0.375rem;
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+  }
+  .kpi-strip > div span.h-9 {
+    display: none;
+  }
+  .tx-card {
+    padding: 0.875rem;
+  }
+}
