@@ -16,4 +16,4 @@ git push origin main
 
 echo ""
 echo "✅ SWR Finanças publicado!"
-echo "🌐 Web na nuvem: https://lobopmw.github.io/swr-financas/"
+echo "🌐 Web na nuvem: https://financas.swrdev.com.br/"

@@ -1550,7 +1550,7 @@ export default function App() {
             {openSidebarSection === 'ecossistema' && (
               <div className="mt-1 ml-3 space-y-1 border-l border-slate-200 pl-2 dark:border-slate-800">
                 <a
-                  href="https://lobopmw.github.io/swr-compras-web/"
+                  href="https://compras.swrdev.com.br/"
                   className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-800 dark:bg-[#0d1424] dark:text-slate-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-400"
                 >
                   <span className="flex items-center gap-2">
