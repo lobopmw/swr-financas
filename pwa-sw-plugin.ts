@@ -21,7 +21,11 @@ export function pwaServiceWorker(options: { cachePrefix: string; extraFiles: str
         .filter((f) => !f.endsWith('.map') && f !== 'sw.js')
         .map((f) => `/${f}`)
       const precache = Array.from(new Set(['/', ...options.extraFiles, ...built])).sort()
-      const version = createHash('sha256').update(precache.join('|')).digest('hex').slice(0, 12)
+      // A versão muda quando muda a lista de arquivos ou o próprio código do sw.js.
+      const version = createHash('sha256')
+        .update(precache.join('|') + buildServiceWorker('', '', []))
+        .digest('hex')
+        .slice(0, 12)
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
@@ -37,8 +41,34 @@ const CACHE = ${JSON.stringify(cacheName)}
 const PREFIX = ${JSON.stringify(prefix + '-')}
 const PRECACHE = ${JSON.stringify(precache)}
 
+// Baixa um arquivo e só aceita se veio com conteúdo. Se a CDN devolver um corpo
+// vazio (já aconteceu com a página inicial), tenta de novo furando o cache.
+// A resposta volta "limpa" (sem marca de redirecionamento), como as páginas exigem.
+async function fetchNonEmpty(url, init) {
+  const accept = async (resp) => {
+    if (!resp.ok) return null
+    const body = await resp.blob()
+    if (body.size === 0) return null
+    return new Response(body, { status: resp.status, statusText: resp.statusText, headers: resp.headers })
+  }
+  const first = await accept(await fetch(url, init))
+  if (first) return first
+  const sep = url.includes('?') ? '&' : '?'
+  return accept(await fetch(url + sep + '_sw=' + Date.now(), { cache: 'no-store' }))
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)))
+  event.waitUntil(
+    caches.open(CACHE).then((cache) =>
+      Promise.all(
+        PRECACHE.map(async (url) => {
+          const resp = await fetchNonEmpty(url, { cache: 'reload' })
+          if (!resp) throw new Error('Arquivo vazio ou indisponível: ' + url)
+          await cache.put(url, resp)
+        }),
+      ),
+    ),
+  )
 })
 
 self.addEventListener('activate', (event) => {
@@ -76,13 +106,13 @@ self.addEventListener('fetch', (event) => {
           resolve(caches.match(req, { ignoreSearch: true, ignoreVary: true }).then((r) => r || pageFallback(url)).then((r) => r || Response.error()))
         }
         const timer = setTimeout(fallback, 4000)
-        fetch(req)
+        fetchNonEmpty(req.url, { cache: 'no-cache', credentials: 'same-origin' })
           .then((resp) => {
             clearTimeout(timer)
-            if (resp.ok) {
-              const copy = resp.clone()
-              caches.open(CACHE).then((c) => c.put(req, copy))
-            }
+            // Página vazia ou com erro: usa a cópia salva em vez de mostrar tela em branco.
+            if (!resp) return fallback()
+            const copy = resp.clone()
+            caches.open(CACHE).then((c) => c.put(req, copy))
             if (!done) {
               done = true
               resolve(resp)
@@ -102,7 +132,7 @@ self.addEventListener('fetch', (event) => {
       (hit) =>
         hit ||
         fetch(req).then((resp) => {
-          if (resp.ok && resp.type === 'basic') {
+          if (resp.ok && resp.type === 'basic' && resp.headers.get('content-length') !== '0') {
             const copy = resp.clone()
             caches.open(CACHE).then((c) => c.put(req, copy))
           }
