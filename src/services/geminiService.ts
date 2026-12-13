@@ -44,7 +44,34 @@ export async function geminiErrorMessage(resp: Response, prefix: string): Promis
   return `${prefix}: ${detail}`
 }
 
-function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
+// Fotos de celular podem ter vários MB. Reduz para no máximo 2000 px no lado
+// maior (JPEG 85%): continua legível para a IA e o envio fica bem menor.
+const MAX_IMAGE_SIDE = 2000
+
+async function shrinkImage(file: File): Promise<{ base64: string; mimeType: string } | null> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return null
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close()
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85)
+    const commaIdx = dataUrl.indexOf(',')
+    if (commaIdx < 0) return null
+    return { base64: dataUrl.slice(commaIdx + 1), mimeType: 'image/jpeg' }
+  } catch {
+    return null
+  }
+}
+
+async function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
+  const shrunk = await shrinkImage(file)
+  if (shrunk) return shrunk
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'))
