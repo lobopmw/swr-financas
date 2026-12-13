@@ -27,6 +27,7 @@ import {
   Trash2,
   Upload,
   X,
+  SquarePlus,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminUsersModal } from './components/AdminUsersModal'
@@ -43,6 +44,7 @@ import { ProfileModal } from './components/ProfileModal'
 import { SettingsModal } from './components/SettingsModal'
 import { SmartImportModal, type ImportDestination } from './components/SmartImportModal'
 import { SummaryCards } from './components/SummaryCards'
+import { InstallAppModal, InstallHint, PwaStatusBanners, type PwaAccent } from './pwa/PwaUi'
 import { SwrLogo } from './components/SwrLogo'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
@@ -92,6 +94,13 @@ import {
   shiftMonthKey,
 } from './utils/format'
 
+const FIN_URL = 'https://financas.swrdev.com.br/'
+const PWA_ACCENT: PwaAccent = {
+  btn: 'bg-blue-600 hover:bg-blue-700',
+  text: 'text-blue-700 dark:text-blue-400',
+  soft: 'bg-blue-500/15',
+}
+
 export default function App() {
   const [authSession, setAuthSession] = useState<AuthSession | null>(getStoredAuthSession)
   const [authChecking, setAuthChecking] = useState<boolean>(() => {
@@ -104,6 +113,7 @@ export default function App() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
   const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState(false)
   const [isAssistantOpen, setIsAssistantOpen] = useState(false)
+  const [isInstallOpen, setIsInstallOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [importDefaultDest, setImportDefaultDest] = useState<ImportDestination>('credit_card')
   const [activeView, setActiveView] = useState<'dashboard' | 'card_statement'>('dashboard')
@@ -1242,6 +1252,7 @@ export default function App() {
 
   if (!isAuthorized) {
     return (
+      <>
       <AuthGateScreen
         session={authSession}
         onAuthenticated={(newSession) => {
@@ -1253,6 +1264,9 @@ export default function App() {
           setAuthSession(null)
         }}
       />
+      <InstallHint appName="SWR Finanças" url={FIN_URL} accent={PWA_ACCENT} storageKey="swr_financas_install_hint_v1" />
+      <PwaStatusBanners accent={PWA_ACCENT} />
+      </>
     )
   }
 
@@ -1560,6 +1574,18 @@ export default function App() {
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsInstallOpen(true)
+              setIsMobileMenuOpen(false)
+            }}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+          >
+            <SquarePlus className="h-3.5 w-3.5 text-blue-500" />
+            Instalar na tela de início
+          </button>
 
           {/* 4. Ecossistema SWR */}
           <div>
@@ -2200,10 +2226,10 @@ export default function App() {
             accent="teal"
             subtitle="Compartilhado com o SWR Compras"
             approvedMessage={(name) =>
-              `Oi${name.trim() ? `, ${name.trim().split(/\s+/)[0]}` : ''}! Seu acesso ao SWR Finanças foi liberado. Entre em: https://financas.swrdev.com.br/`
+              `Oi${name.trim() ? `, ${name.trim().split(/\s+/)[0]}` : ''}! Seu acesso ao SWR Finanças foi liberado. Entre em: https://financas.swrdev.com.br/\n\nPara instalar no celular (iPhone ou Android): https://financas.swrdev.com.br/app/`
             }
             inviteMessage={() =>
-              'Oi! Use o SWR Finanças para organizar as contas do mês: https://financas.swrdev.com.br/\n\nCrie sua conta e aguarde a aprovação.'
+              'Oi! Use o SWR Finanças para organizar as contas do mês: https://financas.swrdev.com.br/\n\nPara instalar no celular (iPhone ou Android), veja o passo a passo: https://financas.swrdev.com.br/app/\n\nCrie sua conta e aguarde a aprovação.'
             }
             onChanged={refreshPending}
           />
@@ -2216,6 +2242,16 @@ export default function App() {
           />
         </>
       )}
+
+      <InstallAppModal
+        open={isInstallOpen}
+        onClose={() => setIsInstallOpen(false)}
+        appName="SWR Finanças"
+        url={FIN_URL}
+        accent={PWA_ACCENT}
+      />
+      <InstallHint appName="SWR Finanças" url={FIN_URL} accent={PWA_ACCENT} storageKey="swr_financas_install_hint_v1" />
+      <PwaStatusBanners accent={PWA_ACCENT} />
 
       {/* Toast */}
       {toast && (
