@@ -1,10 +1,11 @@
-import { Apple, Globe, Monitor, ShieldCheck, Smartphone } from 'lucide-react'
+import { Apple, Download, Globe, Monitor, ShieldCheck, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { SwrLogo } from '../components/SwrLogo'
 import { InstallGuide, IosInstallSteps, type PwaAccent } from '../pwa/PwaUi'
 import { detectInstallPlatform } from '../pwa/pwa'
 
 const WEB_URL = 'https://financas.swrdev.com.br/'
+const APK_URL = 'https://github.com/lobopmw/swr-financas-releases/releases/latest/download/swr-financas.apk'
 const ACCENT: PwaAccent = { btn: 'bg-blue-600 hover:bg-blue-700', text: 'text-blue-400', soft: 'bg-blue-500/15' }
 
 /** Página pública financas.swrdev.com.br/app/: como instalar em cada aparelho. */
@@ -35,6 +36,17 @@ export function InstallPage() {
         <Smartphone className="h-4 w-4 text-blue-400" />
         Android
       </h2>
+      <a
+        href={APK_URL}
+        className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-700"
+      >
+        <Download className="h-4 w-4" />
+        Baixar o app Android (APK)
+      </a>
+      <p className="mb-4 text-xs text-slate-400">
+        Ao abrir o arquivo, o Android pede para permitir "instalar apps desconhecidos": permita só para o navegador. O app
+        usa a mesma conta e os mesmos dados da web. Prefere sem baixar nada? Instale pela web:
+      </p>
       {platform === 'android' ? (
         <InstallGuide appName="SWR Finanças" url={WEB_URL} accent={ACCENT} platform="android" />
       ) : (
