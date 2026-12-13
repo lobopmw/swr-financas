@@ -78,10 +78,20 @@ import {
   getStoredAuthSession,
   signOutAccount,
   updateMyFullName,
-  uploadFinanceCloudBackup,
+  getFinanceCloudUpdatedAt,
+  loadFinanceSyncBase,
+  putFinanceCloudBackup,
+  saveFinanceSyncBase,
+  type FinanceCloudPayload,
   type AuthSession,
   setMyGeminiKey,
 } from './services/supabaseService'
+import {
+  financeFingerprint,
+  runFinanceSync,
+  type FinanceSnapshot,
+  type FinanceSyncIO,
+} from './services/financeSync'
 import type { Category, CreditCardItem, Transaction, TransactionType } from './types/finance'
 import {
   formatCurrency,
@@ -150,7 +160,6 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const notifiedOnceRef = useRef(false)
   const initialCloudPullDoneRef = useRef(false)
-  const skipNextAutoUploadRef = useRef(false)
 
   const showToast = useCallback((message: string) => {
     setToast(message)
@@ -207,43 +216,97 @@ export default function App() {
       .catch(() => {})
   }, [isAuthorized, authSession])
 
-  useEffect(() => {
-    if (!isAuthorized || !authSession || initialCloudPullDoneRef.current) return
-    initialCloudPullDoneRef.current = true
+  // Estado atual para o motor de sincronização (sem esperar novo render).
+  const localSnapRef = useRef<FinanceCloudPayload>({
+    version: 3,
+    updatedAt: '',
+    categories,
+    transactions,
+    cardItems,
+    avatarDataUrl: avatarDataUrl || undefined,
+  })
+  localSnapRef.current = {
+    version: 3,
+    updatedAt: '',
+    categories,
+    transactions,
+    cardItems,
+    avatarDataUrl: avatarDataUrl || undefined,
+  }
+  const syncRunningRef = useRef(false)
+  const syncPendingRef = useRef(false)
 
+  const runCloudSync = useCallback(async (manual = false) => {
+    // Sempre a sessão mais recente salva (o token pode ter sido renovado).
+    const auth = getStoredAuthSession()
+    if (!auth || !auth.profile?.isActive) return
+    if (syncRunningRef.current) {
+      syncPendingRef.current = true
+      return
+    }
+    syncRunningRef.current = true
+    const userId = auth.userId
+    const io: FinanceSyncIO = {
+      getRemoteUpdatedAt: () => getFinanceCloudUpdatedAt(auth),
+      getRemote: async () => {
+        const res = await downloadFinanceCloudBackup(auth)
+        return { exists: res.found, updatedAt: res.updatedAt, snapshot: res.payload as FinanceSnapshot | null }
+      },
+      putRemote: (snap, expected) => putFinanceCloudBackup(auth, snap as unknown as FinanceCloudPayload, expected),
+      getLocal: async () => localSnapRef.current as unknown as FinanceSnapshot,
+      applyLocal: async (snap, expectedFp) => {
+        if (financeFingerprint(localSnapRef.current as unknown as FinanceSnapshot) !== expectedFp) return false
+        const next = snap as unknown as FinanceCloudPayload
+        localSnapRef.current = next
+        setCategories(next.categories)
+        setTransactions(next.transactions)
+        setCardItems(Array.isArray(next.cardItems) ? next.cardItems : [])
+        setAvatarDataUrl(next.avatarDataUrl ?? '')
+        return true
+      },
+      getBase: async () => {
+        const b = loadFinanceSyncBase(userId)
+        return { snapshot: b.snapshot as unknown as FinanceSnapshot | null, remoteUpdatedAt: b.remoteUpdatedAt }
+      },
+      setBase: async (snap, at) => saveFinanceSyncBase(userId, snap as unknown as FinanceCloudPayload, at),
+    }
+    if (manual) setSyncStatus('syncing')
+    try {
+      do {
+        syncPendingRef.current = false
+        await runFinanceSync(io)
+      } while (syncPendingRef.current)
+      setSyncStatus('synced')
+      setSyncError(null)
+    } catch (err) {
+      // sem rede ou conflito persistente: tenta de novo no próximo ciclo
+      setSyncStatus('error')
+      setSyncError(err instanceof Error ? err.message : 'Erro ao sincronizar na nuvem.')
+      if (manual) throw err
+    } finally {
+      syncRunningRef.current = false
+    }
+  }, [])
+
+  // Sincroniza ao entrar, ao voltar para a aba e a cada 20s (igual ao APK)
+  useEffect(() => {
+    if (!isAuthorized || !authSession) return
+    initialCloudPullDoneRef.current = true
     setSyncStatus('syncing')
-    setSyncError(null)
-    downloadFinanceCloudBackup(authSession)
-      .then((res) => {
-        if (res.found && res.payload) {
-          skipNextAutoUploadRef.current = true
-          setCategories(res.payload.categories)
-          setTransactions(res.payload.transactions)
-          if (Array.isArray(res.payload.cardItems)) {
-            setCardItems(res.payload.cardItems)
-          }
-          if (res.payload.avatarDataUrl !== undefined) {
-            setAvatarDataUrl(res.payload.avatarDataUrl)
-          }
-          setSyncStatus('synced')
-        } else {
-          return uploadFinanceCloudBackup(
-            authSession,
-            categories,
-            transactions,
-            avatarDataUrl,
-            cardItems,
-          ).then(() => {
-            setSyncStatus('synced')
-          })
-        }
-      })
-      .catch((err) => {
-        setSyncStatus('error')
-        setSyncError(err instanceof Error ? err.message : 'Erro ao sincronizar na nuvem.')
-      })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthorized, authSession])
+    void runCloudSync()
+
+    const tick = () => {
+      if (document.visibilityState === 'visible') void runCloudSync()
+    }
+    window.addEventListener('focus', tick)
+    document.addEventListener('visibilitychange', tick)
+    const interval = window.setInterval(tick, 20_000)
+    return () => {
+      window.removeEventListener('focus', tick)
+      document.removeEventListener('visibilitychange', tick)
+      window.clearInterval(interval)
+    }
+  }, [isAuthorized, authSession?.userId, runCloudSync]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     saveTransactions(transactions)
@@ -261,26 +324,12 @@ export default function App() {
     saveCardItems(cardItems)
   }, [cardItems])
 
+  // Depois de qualquer alteração local: sincroniza (baixa, mescla e envia)
   useEffect(() => {
-    if (!isAuthorized || !authSession || !initialCloudPullDoneRef.current) return
-    if (skipNextAutoUploadRef.current) {
-      skipNextAutoUploadRef.current = false
-      return
-    }
-
-    const timer = window.setTimeout(() => {
-      setSyncStatus('syncing')
-      setSyncError(null)
-      uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl, cardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch((err) => {
-          setSyncStatus('error')
-          setSyncError(err instanceof Error ? err.message : 'Erro ao sincronizar.')
-        })
-    }, 1200)
-
+    if (!isAuthorized || !initialCloudPullDoneRef.current) return
+    const timer = window.setTimeout(() => void runCloudSync(), 1200)
     return () => window.clearTimeout(timer)
-  }, [categories, transactions, avatarDataUrl, cardItems, isAuthorized, authSession])
+  }, [categories, transactions, avatarDataUrl, cardItems, isAuthorized, runCloudSync])
 
   useEffect(() => {
     saveWebAlertsEnabled(webAlertsEnabled)
@@ -291,7 +340,7 @@ export default function App() {
     setSyncStatus('syncing')
     setSyncError(null)
     try {
-      await uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl, cardItems)
+      await runCloudSync(true)
       setSyncStatus('synced')
       showToast('Dados sincronizados no Supabase!')
     } catch (err) {
@@ -542,11 +591,6 @@ export default function App() {
       )
     }
 
-    if (recurrencesAdded > 0 && authSession) {
-      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, cardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
-    }
     setEditingTransaction(null)
   }
 
@@ -573,11 +617,6 @@ export default function App() {
     }
 
     setTransactions(working)
-    if (authSession) {
-      uploadFinanceCloudBackup(authSession, categories, working, avatarDataUrl, cardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
-    }
     showToast(`${totalAdded} lançamentos fixos projetados para os próximos 12 meses!`)
   }
 
@@ -674,11 +713,6 @@ export default function App() {
 
     setMonthKey(targetMonthKey)
     setActiveView('card_statement')
-    if (authSession) {
-      uploadFinanceCloudBackup(authSession, categories, transactions, avatarDataUrl, nextAllCardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
-    }
     showToast(
       `${created.length} ${created.length === 1 ? 'compra adicionada' : 'compras adicionadas'} à fatura de ${formatMonthLabel(targetMonthKey)}!`,
     )
@@ -729,11 +763,6 @@ export default function App() {
       setTransactions(nextTransactions)
     }
 
-    if (authSession) {
-      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, nextCardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
-    }
     showToast('Fatura limpa com sucesso.')
   }
 
@@ -757,11 +786,6 @@ export default function App() {
     setCardItems(nextCardItems)
     if (monthKey < '2026-12') {
       setMonthKey('2026-12')
-    }
-    if (authSession) {
-      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, nextCardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
     }
     showToast('Meses antigos limpos e sincronizados no Supabase!')
   }
@@ -804,11 +828,6 @@ export default function App() {
     setMonthKey(targetInvoiceMonth)
     setActiveView('card_statement')
 
-    if (authSession) {
-      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, nextCardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
-    }
 
     showToast(
       `${converted.length} compras movidas para a Fatura do Cartão de ${formatMonthLabel(targetInvoiceMonth)}!`,
@@ -966,11 +985,6 @@ export default function App() {
     )
     setTransactions(nextTransactions)
 
-    if (authSession) {
-      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, cardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
-    }
     showToast(
       `"${target.description}" movida para ${formatMonthLabel(nextMonth)} mantendo o vencimento original.`,
     )
@@ -979,17 +993,6 @@ export default function App() {
   function handleRestoreAssistantSnapshot(snapshot: AssistantUndoSnapshot) {
     setTransactions(snapshot.transactions)
     setCardItems(snapshot.cardItems)
-    if (authSession) {
-      uploadFinanceCloudBackup(
-        authSession,
-        categories,
-        snapshot.transactions,
-        avatarDataUrl,
-        snapshot.cardItems,
-      )
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
-    }
     showToast('Alteração da IA desfeita e sincronizada!')
   }
 
@@ -1100,17 +1103,6 @@ export default function App() {
     if (mutatedData) {
       setTransactions(nextTransactions)
       setCardItems(nextCardItems)
-      if (authSession) {
-        uploadFinanceCloudBackup(
-          authSession,
-          categories,
-          nextTransactions,
-          avatarDataUrl,
-          nextCardItems,
-        )
-          .then(() => setSyncStatus('synced'))
-          .catch(() => {})
-      }
     }
 
     const summary = notes.length > 0 ? `${notes.join(' · ')}.` : 'Ação concluída.'
@@ -1139,11 +1131,6 @@ export default function App() {
       }
     }
 
-    if (authSession) {
-      uploadFinanceCloudBackup(authSession, categories, nextTransactions, avatarDataUrl, nextCardItems)
-        .then(() => setSyncStatus('synced'))
-        .catch(() => {})
-    }
     showToast('Lançamento excluído.')
   }
 

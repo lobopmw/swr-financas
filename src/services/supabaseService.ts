@@ -553,6 +553,114 @@ export async function downloadFinanceCloudBackup(
   return { found: true, updatedAt, payload }
 }
 
+// --- Sincronização segura (mesclagem em 3 vias, igual ao APK) ---
+
+// Último estado sincronizado com a nuvem (base da mesclagem), por usuário.
+const SYNC_BASE_PREFIX = 'swr_financas_sync_base_v1_'
+
+export function loadFinanceSyncBase(userId: string): {
+  snapshot: FinanceCloudPayload | null
+  remoteUpdatedAt: string | null
+} {
+  try {
+    const raw = localStorage.getItem(SYNC_BASE_PREFIX + userId)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && parsed.snapshot && Array.isArray(parsed.snapshot.transactions)) {
+        return { snapshot: parsed.snapshot, remoteUpdatedAt: parsed.remoteUpdatedAt ?? null }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { snapshot: null, remoteUpdatedAt: null }
+}
+
+export function saveFinanceSyncBase(
+  userId: string,
+  snapshot: FinanceCloudPayload,
+  remoteUpdatedAt: string | null,
+): void {
+  try {
+    localStorage.setItem(SYNC_BASE_PREFIX + userId, JSON.stringify({ snapshot, remoteUpdatedAt }))
+  } catch {
+    // sem espaço: a próxima sincronização faz união (não perde dados)
+    localStorage.removeItem(SYNC_BASE_PREFIX + userId)
+  }
+}
+
+/** Só a data do backup na nuvem. undefined = não existe backup. */
+export async function getFinanceCloudUpdatedAt(
+  session: AuthSession,
+): Promise<string | null | undefined> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const resp = await fetchWithTimeout(
+    `${SUPABASE_URL}/rest/v1/finance_backups?user_id=eq.${encodeURIComponent(
+      fresh.userId,
+    )}&select=updated_at`,
+    { method: 'GET', headers: baseHeaders(fresh.accessToken) },
+    9000,
+  )
+  if (!resp.ok) throw new Error(await parseError(resp, 'Não foi possível consultar a nuvem.'))
+  const rows = await resp.json()
+  if (!Array.isArray(rows) || rows.length === 0) return undefined
+  return rows[0]?.updated_at ?? null
+}
+
+/**
+ * Grava o backup SÓ se a nuvem ainda estiver como da última leitura
+ * (expectedUpdatedAt). null = criar a linha. ok=false = outro aparelho gravou antes.
+ */
+export async function putFinanceCloudBackup(
+  session: AuthSession,
+  snapshot: FinanceCloudPayload,
+  expectedUpdatedAt: string | null,
+): Promise<{ ok: boolean; updatedAt: string | null }> {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const nowIso = new Date().toISOString()
+  const payload: FinanceCloudPayload = { ...snapshot, version: snapshot.version || 3, updatedAt: nowIso }
+  const headers = { ...baseHeaders(fresh.accessToken), Prefer: 'return=representation' }
+  const byUser = `${SUPABASE_URL}/rest/v1/finance_backups?user_id=eq.${encodeURIComponent(fresh.userId)}`
+  let resp: Response
+  if (expectedUpdatedAt === null) {
+    resp = await fetchWithTimeout(
+      `${SUPABASE_URL}/rest/v1/finance_backups?select=updated_at`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ user_id: fresh.userId, payload, updated_at: nowIso }),
+      },
+      15000,
+    )
+    if (resp.status === 409) return { ok: false, updatedAt: null }
+  } else {
+    resp = await fetchWithTimeout(
+      `${byUser}&updated_at=eq.${encodeURIComponent(expectedUpdatedAt)}&select=updated_at`,
+      { method: 'PATCH', headers, body: JSON.stringify({ payload, updated_at: nowIso }) },
+      15000,
+    )
+  }
+  if (!resp.ok) throw new Error(await parseError(resp, 'Não foi possível sincronizar os dados na nuvem.'))
+  let rows = await resp.json()
+  if ((!Array.isArray(rows) || rows.length === 0) && expectedUpdatedAt !== null) {
+    // 0 linhas: ou outro aparelho gravou (conflito), ou o filtro de data não
+    // casou pelo formato. Se a nuvem continua na data esperada, grava sem filtro.
+    const current = await getFinanceCloudUpdatedAt(fresh)
+    if (current !== expectedUpdatedAt) return { ok: false, updatedAt: null }
+    const retry = await fetchWithTimeout(
+      `${byUser}&select=updated_at`,
+      { method: 'PATCH', headers, body: JSON.stringify({ payload, updated_at: nowIso }) },
+      15000,
+    )
+    if (!retry.ok) throw new Error(await parseError(retry, 'Não foi possível sincronizar os dados na nuvem.'))
+    rows = await retry.json()
+  }
+  if (!Array.isArray(rows) || rows.length === 0) return { ok: false, updatedAt: null }
+  const updatedAt = rows[0]?.updated_at ?? nowIso
+  setLastCloudSyncAt(updatedAt)
+  return { ok: true, updatedAt }
+}
+
 // --- IA (Gemini) pelo servidor: a chave nunca fica no navegador ---
 
 export interface AiKeyStatus {
