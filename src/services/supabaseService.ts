@@ -337,26 +337,16 @@ export async function adminUpdateUserAccess(
   updates: { isActive?: boolean; role?: 'admin' | 'user' },
 ): Promise<void> {
   const fresh = await refreshAccessTokenIfNeeded(session)
-  const body: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  }
-  if (updates.isActive !== undefined) body.is_active = updates.isActive
-  if (updates.role !== undefined) body.role = updates.role
-
-  const resp = await fetch(
-    `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(targetUserId)}`,
-    {
-      method: 'PATCH',
-      headers: {
-        ...baseHeaders(fresh.accessToken),
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify(body),
-    },
-  )
-  if (!resp.ok) {
-    throw new Error(await parseError(resp, 'Erro ao atualizar acesso.'))
-  }
+  const resp = await fetch(`${SUPABASE_URL}/rest/v1/rpc/admin_update_user_access`, {
+    method: 'POST',
+    headers: baseHeaders(fresh.accessToken),
+    body: JSON.stringify({
+      target_user_id: targetUserId,
+      new_is_active: updates.isActive ?? null,
+      new_role: updates.role ?? null,
+    }),
+  })
+  if (!resp.ok) throw new Error(await parseError(resp, 'Erro ao atualizar acesso.'))
 }
 
 export async function adminDeleteUser(
