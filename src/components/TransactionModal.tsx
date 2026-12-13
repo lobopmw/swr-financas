@@ -225,7 +225,7 @@ export function TransactionModal({
               type="text"
               placeholder={
                 type === 'income'
-                  ? 'Ex: Salário, Projeto Redenção, Projeto ESMAT'
+                  ? 'Ex: Salário, Aluguel, Freelance'
                   : 'Ex: Energia Elétrica, Escola Mariana, Banco do Brasil'
               }
               value={description}
