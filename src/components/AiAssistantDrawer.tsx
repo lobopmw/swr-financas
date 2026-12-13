@@ -550,12 +550,12 @@ export function AiAssistantDrawer({
           </div>
         </div>
 
-        {/* Aviso se sem API Key */}
+        {/* Aviso se a IA não estiver disponível */}
         {!hasGeminiKey && (
           <div className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>Configure sua Gemini API Key para usar o Assistente IA.</span>
+              <span>Entre com sua conta para usar o Assistente IA.</span>
             </div>
             <button
               type="button"

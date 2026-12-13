@@ -46,7 +46,11 @@ import { SwrLogo } from './components/SwrLogo'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
 import type { AssistantAction } from './services/aiAssistantService'
-import { loadGeminiApiKey, type StatementMeta } from './services/geminiService'
+import {
+  clearLegacyGeminiApiKey,
+  takeLegacyGeminiApiKey,
+  type StatementMeta,
+} from './services/geminiService'
 import { inferFinanceCategoryId } from './services/importParser'
 import {
   exportBackupJson,
@@ -73,6 +77,7 @@ import {
   updateMyFullName,
   uploadFinanceCloudBackup,
   type AuthSession,
+  setMyGeminiKey,
 } from './services/supabaseService'
 import type { Category, CreditCardItem, Transaction, TransactionType } from './types/finance'
 import {
@@ -109,7 +114,6 @@ export default function App() {
   >(null)
   const toggleSidebarSection = (sec: 'dados' | 'sistema' | 'ecossistema') =>
     setOpenSidebarSection((cur) => (cur === sec ? null : sec))
-  const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() => Boolean(loadGeminiApiKey()))
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [avatarDataUrl, setAvatarDataUrl] = useState<string>(loadAvatar)
 
@@ -174,6 +178,18 @@ export default function App() {
   }, [])
 
   const isAuthorized = Boolean(authSession && authSession.profile?.isActive)
+  // A IA roda no servidor (Edge Function gemini-proxy): basta estar logado e aprovado.
+  const hasGeminiKey = isAuthorized
+
+  // Migração: chave antiga guardada no navegador vai para o servidor e é apagada daqui.
+  useEffect(() => {
+    if (!isAuthorized || !authSession) return
+    const legacyKey = takeLegacyGeminiApiKey()
+    if (!legacyKey) return
+    setMyGeminiKey(authSession, legacyKey)
+      .then(() => clearLegacyGeminiApiKey())
+      .catch(() => {})
+  }, [isAuthorized, authSession])
 
   useEffect(() => {
     if (!isAuthorized || !authSession || initialCloudPullDoneRef.current) return
@@ -2054,10 +2070,8 @@ export default function App() {
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        onSaved={(hasKey) => {
-          setHasGeminiKey(hasKey)
-          showToast(hasKey ? 'Chave Gemini API salva!' : 'Chave Gemini removida.')
-        }}
+        session={authSession}
+        onMessage={(message) => showToast(message)}
       />
 
       {authSession && (

@@ -1,22 +1,47 @@
 import type { Category } from '../types/finance'
 import { inferFinanceCategoryId, type ParsedImportItem } from './importParser'
 
-const GEMINI_API_KEY_STORAGE = 'swr_financas_gemini_api_key_v1'
-const GEMINI_MODEL = 'gemini-3.5-flash-lite'
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
+import { callGeminiProxy, getStoredAuthSession } from './supabaseService'
 
-export function loadGeminiApiKey(): string {
+// Chave antiga (versões anteriores guardavam no navegador). Só é lida para
+// migrar para o servidor e depois apagada.
+const LEGACY_GEMINI_API_KEY_STORAGE = 'swr_financas_gemini_api_key_v1'
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
+
+export function takeLegacyGeminiApiKey(): string {
   try {
-    return (localStorage.getItem(GEMINI_API_KEY_STORAGE) ?? '').trim()
+    return (localStorage.getItem(LEGACY_GEMINI_API_KEY_STORAGE) ?? '').trim()
   } catch {
     return ''
   }
 }
 
-export function saveGeminiApiKey(key: string): void {
-  const clean = key.trim()
-  if (clean) localStorage.setItem(GEMINI_API_KEY_STORAGE, clean)
-  else localStorage.removeItem(GEMINI_API_KEY_STORAGE)
+export function clearLegacyGeminiApiKey(): void {
+  try {
+    localStorage.removeItem(LEGACY_GEMINI_API_KEY_STORAGE)
+  } catch {
+    // ignore
+  }
+}
+
+/** A IA roda no servidor: basta ter uma sessão salva (o servidor confere se a conta está aprovada). */
+export function isAiAvailable(): boolean {
+  return Boolean(getStoredAuthSession())
+}
+
+/** Trata erros comuns vindos da Edge Function gemini-proxy. */
+export async function geminiErrorMessage(resp: Response, prefix: string): Promise<string> {
+  let detail = `Erro HTTP ${resp.status}`
+  try {
+    const err = await resp.json()
+    if (err?.error?.message) detail = err.error.message
+  } catch {
+    // ignore
+  }
+  if (resp.status === 401) return 'Sessão expirada. Entre novamente para usar a IA.'
+  if (resp.status === 403) return detail
+  if (resp.status === 429) return 'Limite de uso da IA atingido. Aguarde um pouco e tente novamente.'
+  return `${prefix}: ${detail}`
 }
 
 function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
@@ -34,39 +59,17 @@ function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }>
 }
 
 async function callGemini(parts: unknown[], schema: unknown) {
-  const apiKey = loadGeminiApiKey()
-  if (!apiKey) {
-    throw new Error(
-      'Chave da Gemini API não configurada. Abra "Configurações (IA)" na barra lateral para inserir sua API Key.',
-    )
-  }
-
-  const resp = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-        responseSchema: schema,
-      },
-    }),
+  const resp = await callGeminiProxy({
+    model: GEMINI_MODEL,
+    contents: [{ parts }],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+      responseSchema: schema,
+    },
   })
 
-  if (!resp.ok) {
-    let detail = `Erro HTTP ${resp.status}`
-    try {
-      const err = await resp.json()
-      if (err?.error?.message) detail = err.error.message
-    } catch {
-      // ignore
-    }
-    if (resp.status === 400 || resp.status === 403) {
-      throw new Error(`Chave da Gemini API inválida ou sem permissão (${detail}).`)
-    }
-    throw new Error(`Falha na análise com IA: ${detail}`)
-  }
+  if (!resp.ok) throw new Error(await geminiErrorMessage(resp, 'Falha na análise com IA'))
 
   const data = await resp.json()
   const rawText: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text
@@ -212,7 +215,7 @@ export async function refineCategoriesWithGemini(
   items: ParsedImportItem[],
   categories: Category[],
 ): Promise<ParsedImportItem[]> {
-  if (!loadGeminiApiKey() || items.length === 0) return items
+  if (!isAiAvailable() || items.length === 0) return items
 
   const catList = categories
     .filter((c) => c.active)

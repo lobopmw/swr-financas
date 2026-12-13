@@ -1,10 +1,8 @@
 import type { Category, CreditCardItem, Transaction, TransactionStatus, TransactionType } from '../types/finance'
-import { loadGeminiApiKey } from './geminiService'
+import { GEMINI_MODEL, geminiErrorMessage } from './geminiService'
+import { callGeminiProxy } from './supabaseService'
 import { inferFinanceCategoryId } from './importParser'
 import { getTransactionMonthKey } from '../utils/format'
-
-const GEMINI_MODEL = 'gemini-3.5-flash-lite'
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
 
 export interface DeleteTransactionsAction {
   type: 'delete_transactions'
@@ -163,13 +161,6 @@ export async function askFinanceAssistant(
   history: AssistantChatTurn[],
   context: AssistantContextData,
 ): Promise<AssistantResponse> {
-  const apiKey = loadGeminiApiKey()
-  if (!apiKey) {
-    throw new Error(
-      'Chave da Gemini API não configurada. Abra "Configurações (IA)" na barra lateral para inserir sua API Key.',
-    )
-  }
-
   const todayStr = new Date().toISOString().slice(0, 10)
   const activeCategories = context.categories.filter((c) => c.active)
   const categoryMap = new Map(activeCategories.map((c) => [c.id, c.name]))
@@ -242,35 +233,20 @@ export async function askFinanceAssistant(
     parts: [{ text: userMessage }],
   })
 
-  const resp = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: systemPrompt }],
-      },
-      contents,
-      generationConfig: {
-        temperature: 0.15,
-        responseMimeType: 'application/json',
-        responseSchema: RESPONSE_SCHEMA,
-      },
-    }),
+  const resp = await callGeminiProxy({
+    model: GEMINI_MODEL,
+    systemInstruction: {
+      parts: [{ text: systemPrompt }],
+    },
+    contents,
+    generationConfig: {
+      temperature: 0.15,
+      responseMimeType: 'application/json',
+      responseSchema: RESPONSE_SCHEMA,
+    },
   })
 
-  if (!resp.ok) {
-    let detail = `Erro HTTP ${resp.status}`
-    try {
-      const err = await resp.json()
-      if (err?.error?.message) detail = err.error.message
-    } catch {
-      // ignore
-    }
-    if (resp.status === 400 || resp.status === 403) {
-      throw new Error(`Chave da Gemini API inválida ou sem permissão (${detail}).`)
-    }
-    throw new Error(`Falha ao consultar a IA: ${detail}`)
-  }
+  if (!resp.ok) throw new Error(await geminiErrorMessage(resp, 'Falha ao consultar a IA'))
 
   const data = await resp.json()
   const rawText: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text

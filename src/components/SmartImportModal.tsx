@@ -15,7 +15,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import {
   extractTransactionsFromDocument,
-  loadGeminiApiKey,
+  isAiAvailable,
   refineCategoriesWithGemini,
   type StatementMeta,
 } from '../services/geminiService'
@@ -101,7 +101,7 @@ export function SmartImportModal({
 
   if (!isOpen) return null
 
-  const hasApiKey = Boolean(loadGeminiApiKey())
+  const hasApiKey = isAiAvailable()
   const selectedRows = rows.filter((r) => r.selected)
 
   async function processFile(file: File) {
@@ -141,7 +141,7 @@ export function SmartImportModal({
       } else if (isPdfOrImage) {
         if (!hasApiKey) {
           throw new Error(
-            'Para ler PDF de fatura/extrato ou foto de boleto, configure sua Gemini API Key primeiro.',
+            'Para ler PDF de fatura/extrato ou foto de boleto, entre com sua conta para usar a IA.',
           )
         }
         setLoadingMsg(
@@ -351,13 +351,13 @@ export function SmartImportModal({
             </label>
           )}
 
-          {/* Status da Gemini API Key */}
+          {/* IA indisponível (sem login) */}
           {!hasApiKey && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-300">
               <span>
-                <strong>OFX e CSV</strong> já funcionam sem API Key. Para ler{' '}
-                <strong>PDFs de fatura</strong> e <strong>fotos de boletos</strong>, configure sua
-                Gemini API Key.
+                <strong>OFX e CSV</strong> já funcionam sem IA. Para ler{' '}
+                <strong>PDFs de fatura</strong> e <strong>fotos de boletos</strong>, entre com sua
+                conta.
               </span>
               <button
                 type="button"
@@ -365,7 +365,7 @@ export function SmartImportModal({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400"
               >
                 <KeyRound className="h-3.5 w-3.5" />
-                Configurar API Key
+                Configurações de IA
               </button>
             </div>
           )}

@@ -470,3 +470,69 @@ export async function downloadFinanceCloudBackup(
   setLastCloudSyncAt(updatedAt)
   return { found: true, updatedAt, payload }
 }
+
+// --- IA (Gemini) pelo servidor: a chave nunca fica no navegador ---
+
+export interface AiKeyStatus {
+  hasOwnKey: boolean
+  last4: string | null
+}
+
+function toAiKeyStatus(data: unknown): AiKeyStatus {
+  const obj = (data ?? {}) as { has_own_key?: unknown; last4?: unknown }
+  return {
+    hasOwnKey: obj.has_own_key === true,
+    last4: typeof obj.last4 === 'string' && obj.last4 ? obj.last4 : null,
+  }
+}
+
+async function callRpc(session: AuthSession, fn: string, body: unknown, fallback: string) {
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const resp = await fetchWithTimeout(
+    `${SUPABASE_URL}/rest/v1/rpc/${fn}`,
+    {
+      method: 'POST',
+      headers: baseHeaders(fresh.accessToken),
+      body: JSON.stringify(body ?? {}),
+    },
+    10000,
+  )
+  if (!resp.ok) throw new Error(await parseError(resp, fallback))
+  return resp.json()
+}
+
+export async function getMyAiKeyStatus(session: AuthSession): Promise<AiKeyStatus> {
+  return toAiKeyStatus(
+    await callRpc(session, 'get_my_ai_key_status', {}, 'Erro ao consultar a chave da IA.'),
+  )
+}
+
+export async function setMyGeminiKey(session: AuthSession, key: string): Promise<AiKeyStatus> {
+  return toAiKeyStatus(
+    await callRpc(session, 'set_my_gemini_key', { p_key: key.trim() }, 'Erro ao salvar a chave.'),
+  )
+}
+
+export async function clearMyGeminiKey(session: AuthSession): Promise<AiKeyStatus> {
+  return toAiKeyStatus(
+    await callRpc(session, 'clear_my_gemini_key', {}, 'Erro ao remover a chave.'),
+  )
+}
+
+/** Chama o Gemini pela Edge Function gemini-proxy. Devolve a resposta crua (status do Google). */
+export async function callGeminiProxy(body: Record<string, unknown>): Promise<Response> {
+  const stored = getStoredAuthSession()
+  if (!stored) {
+    throw new Error('Entre com sua conta para usar a IA.')
+  }
+  const fresh = await refreshAccessTokenIfNeeded(stored)
+  try {
+    return await fetch(`${SUPABASE_URL}/functions/v1/gemini-proxy`, {
+      method: 'POST',
+      headers: baseHeaders(fresh.accessToken),
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new Error('Sem conexão com o servidor de IA no momento.')
+  }
+}
