@@ -228,6 +228,7 @@ export function SmartImportModal({
         amount: r.amount,
         date: r.date,
         categoryId: r.categoryId === 'exp-cartao' ? 'exp-outros' : r.categoryId,
+        installment: r.installment,
       }))
       onImportCardStatement(cardPayload, effectiveMonthKey, updatePanelTotal, detectedMeta)
     } else {

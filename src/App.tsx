@@ -1917,11 +1917,14 @@ export default function App() {
                 {activeView === 'card_statement' ? (
                   <button
                     type="button"
-                    onClick={() => setShowCardAddForm((v) => !v)}
+                    onClick={() => {
+                      setImportDefaultDest('credit_card')
+                      setIsImportModalOpen(true)
+                    }}
                     className="hidden items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-500 md:inline-flex"
                   >
-                    <Plus className="h-4 w-4" />
-                    Adicionar compra
+                    <FileUp className="h-4 w-4" />
+                    Importar fatura (PDF)
                   </button>
                 ) : (
                   <button
@@ -1976,11 +1979,18 @@ export default function App() {
             <CreditCardStatementView
               monthKey={monthKey}
               categories={categories}
-              cardTransaction={creditCardsInMonth[0] ?? null}
+              cardTransaction={
+                [...creditCardsInMonth].sort((a, b) => b.amount - a.amount)[0] ?? null
+              }
               items={monthCardItems}
               otherMonthsWithCardItems={otherMonthsWithCardItems}
               showAddForm={showCardAddForm}
+              onToggleAddForm={() => setShowCardAddForm((v) => !v)}
               onCloseAddForm={() => setShowCardAddForm(false)}
+              onOpenImportPdf={() => {
+                setImportDefaultDest('credit_card')
+                setIsImportModalOpen(true)
+              }}
               onPayCard={(tx) => setPayingTransaction(tx)}
               onSelectMonth={(mk) => setMonthKey(mk)}
               onAddCardItem={handleAddCardItem}

@@ -1,9 +1,12 @@
 import {
   ArrowUpDown,
+  CalendarClock,
   CheckCircle2,
   CreditCard,
   Download,
+  FileUp,
   Layers,
+  Plus,
   Receipt,
   RefreshCw,
   Search,
@@ -11,6 +14,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { detectInstallment, projectFutureInstallments } from '../logic/installments'
 import type { Category, CreditCardItem, Transaction } from '../types/finance'
 import {
   defaultDateForMonth,
@@ -23,42 +27,6 @@ import { CategoryBreakdown } from './CategoryBreakdown'
 type PurchaseFilter = 'all' | 'installments' | 'single'
 type SortMode = 'date_desc' | 'amount_desc' | 'amount_asc' | 'name_asc'
 
-interface InstallmentInfo {
-  current: number
-  total: number
-  label: string
-  remaining: number
-}
-
-function detectInstallment(item: CreditCardItem): InstallmentInfo | null {
-  const source = `${item.installment ?? ''} ${item.description}`
-  // Detecta padrões como "02/06", "2/10", "PARC 03/12", "03 DE 06"
-  const match =
-    source.match(/(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*\/\s*(\d{1,2})\b/i) ??
-    source.match(/(\d{1,2})\s+de\s+(\d{1,2})\b/i)
-
-  if (!match) return null
-  const current = Number(match[1])
-  const total = Number(match[2])
-  // Evita confundir datas como 12/11 (onde total > 1 e current <= total e total <= 48)
-  if (
-    !Number.isInteger(current) ||
-    !Number.isInteger(total) ||
-    total < 2 ||
-    total > 48 ||
-    current < 1 ||
-    current > total
-  ) {
-    return null
-  }
-  return {
-    current,
-    total,
-    label: `${String(current).padStart(2, '0')}/${String(total).padStart(2, '0')}`,
-    remaining: total - current,
-  }
-}
-
 interface CreditCardStatementViewProps {
   monthKey: string
   categories: Category[]
@@ -66,7 +34,9 @@ interface CreditCardStatementViewProps {
   items: CreditCardItem[]
   otherMonthsWithCardItems: { monthKey: string; count: number }[]
   showAddForm: boolean
+  onToggleAddForm: () => void
   onCloseAddForm: () => void
+  onOpenImportPdf: () => void
   onPayCard: (tx: Transaction) => void
   onSelectMonth: (monthKey: string) => void
   onAddCardItem: (item: Omit<CreditCardItem, 'id' | 'createdAt'>) => void
@@ -83,7 +53,9 @@ export function CreditCardStatementView({
   items,
   otherMonthsWithCardItems,
   showAddForm,
+  onToggleAddForm,
   onCloseAddForm,
+  onOpenImportPdf,
   onPayCard,
   onSelectMonth,
   onAddCardItem,
@@ -121,6 +93,11 @@ export function CreditCardStatementView({
         installmentInfo: detectInstallment(item),
       })),
     [items],
+  )
+
+  const futureInstallments = useMemo(
+    () => projectFutureInstallments(monthKey, items, 12),
+    [monthKey, items],
   )
 
   const stats = useMemo(() => {
@@ -282,6 +259,24 @@ export function CreditCardStatementView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onOpenImportPdf}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-400"
+            >
+              <FileUp className="h-3.5 w-3.5" />
+              Importar fatura (PDF)
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleAddForm}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Lançar manual
+            </button>
+
             {hasDifference && (
               <button
                 type="button"
@@ -384,6 +379,98 @@ export function CreditCardStatementView({
                 : 'Sem compras'}
             </p>
           </div>
+        </section>
+      )}
+
+      {/* Resumo de parcelas futuras */}
+      {(futureInstallments.months.length > 0 ||
+        futureInstallments.finishingThisMonthCount > 0) && (
+        <section className="rounded-2xl border border-violet-200/80 bg-white p-5 shadow-xs dark:border-violet-500/25 dark:bg-[#0d1424]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                <CalendarClock className="h-4 w-4 text-violet-500" />
+                Resumo de parcelas futuras
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Quanto das suas próximas faturas já está comprometido pelas compras parceladas de{' '}
+                {formatMonthLabel(monthKey)}.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {futureInstallments.nextMonthTotal > 0 && (
+                <div className="rounded-xl border border-violet-500/25 bg-violet-500/10 px-3 py-1.5 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {formatMonthLabel(futureInstallments.nextMonthKey)}:{' '}
+                  </span>
+                  <strong className="text-violet-700 dark:text-violet-300">
+                    {formatCurrency(futureInstallments.nextMonthTotal)}
+                  </strong>
+                  <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    ({futureInstallments.nextMonthCount} parc.)
+                  </span>
+                </div>
+              )}
+              {futureInstallments.totalFutureCommitted > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-[#090f1d]">
+                  <span className="text-slate-500 dark:text-slate-400">Total futuro: </span>
+                  <strong className="text-slate-900 dark:text-white">
+                    {formatCurrency(futureInstallments.totalFutureCommitted)}
+                  </strong>
+                </div>
+              )}
+              {futureInstallments.finishingThisMonthCount > 0 && (
+                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs">
+                  <span className="text-emerald-700 dark:text-emerald-300">
+                    Encerram agora:{' '}
+                    <strong>{formatCurrency(futureInstallments.finishingThisMonthTotal)}</strong> (
+                    {futureInstallments.finishingThisMonthCount}{' '}
+                    {futureInstallments.finishingThisMonthCount === 1 ? 'parcela' : 'parcelas'})
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {futureInstallments.months.length > 0 && (
+            <div className="mt-4 space-y-2.5">
+              {futureInstallments.months.map((m) => {
+                const pct =
+                  futureInstallments.maxMonthTotal > 0
+                    ? Math.max(6, Math.round((m.total / futureInstallments.maxMonthTotal) * 100))
+                    : 0
+                return (
+                  <div key={m.monthKey} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          {formatMonthLabel(m.monthKey)}
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {m.count} {m.count === 1 ? 'parcela' : 'parcelas'}
+                        </span>
+                        {m.finishingCount > 0 && (
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            {m.finishingCount}{' '}
+                            {m.finishingCount === 1 ? 'encerra aqui' : 'encerram aqui'}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {formatCurrency(m.total)}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800/80">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-violet-500 to-blue-500 transition-all"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </section>
       )}
 

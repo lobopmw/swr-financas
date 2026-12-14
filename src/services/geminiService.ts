@@ -133,7 +133,7 @@ export async function extractTransactionsFromDocument(
     'Você é um assistente financeiro brasileiro especializado em ler extratos bancários, faturas de cartão de crédito, boletos e comprovantes.',
     'Analise o arquivo enviado (PDF ou imagem) e extraia os lançamentos financeiros.',
     forCreditCardStatement
-      ? 'Este arquivo é uma FATURA FECHADA DE CARTÃO DE CRÉDITO. Extraia: (1) statementMeta com o valor total oficial da fatura (invoiceTotal), a data de vencimento oficial no formato YYYY-MM-DD (dueDate), o nome do banco/cartão (cardName, ex: "Banco do Brasil") e a bandeira (cardBrand, ex: "VISA"); e (2) items com cada compra individual classificada na categoria real do estabelecimento (ex: academia/farmácia -> Saúde, cinema/restaurante/doces -> Lazer, supermercado -> Mercado, posto/uber -> Transporte). NUNCA use a categoria Cartão de Crédito para compras individuais.'
+      ? 'Este arquivo é uma FATURA FECHADA DE CARTÃO DE CRÉDITO. Extraia: (1) statementMeta com o valor total oficial da fatura (invoiceTotal), a data de vencimento oficial no formato YYYY-MM-DD (dueDate), o nome do banco/cartão (cardName, ex: "Banco do Brasil") e a bandeira (cardBrand, ex: "VISA"); e (2) items com cada compra individual classificada na categoria real do estabelecimento (ex: academia/farmácia -> Saúde, cinema/restaurante/doces -> Lazer, supermercado -> Mercado, posto/uber -> Transporte). NUNCA use a categoria Cartão de Crédito para compras individuais. Para compras parceladas, preencha installment no formato "NN/TT" (ex: "02/06", "03/10"); para compras à vista, deixe installment como null.'
       : 'Se for um boleto único ou comprovante único, retorne 1 item com a data de vencimento (ou data do pagamento), valor e descrição clara.',
     'Ignore linhas de saldo anterior, total da fatura ou pagamento da fatura anterior dentro de items.',
     `Escolha o categoryId mais adequado entre: ${catList}.`,
@@ -169,6 +169,7 @@ export async function extractTransactionsFromDocument(
               type: { type: 'STRING', enum: ['expense', 'income'] },
               categoryId: { type: 'STRING' },
               status: { type: 'STRING', enum: ['paid', 'pending'] },
+              installment: { type: 'STRING', nullable: true },
             },
             required: ['description', 'amount', 'date', 'type', 'categoryId', 'status'],
           },
@@ -199,6 +200,11 @@ export async function extractTransactionsFromDocument(
         ? it.date
         : new Date().toISOString().slice(0, 10)
 
+      const cleanInstallment =
+        typeof it.installment === 'string' && /^\d{1,2}\s*\/\s*\d{1,2}$/.test(it.installment.trim())
+          ? it.installment.trim().replace(/\s+/g, '')
+          : undefined
+
       return {
         tempId: `ai-${idx}-${Date.now()}`,
         type,
@@ -207,6 +213,7 @@ export async function extractTransactionsFromDocument(
         date,
         categoryId,
         status: it.status === 'pending' ? 'pending' : 'paid',
+        installment: cleanInstallment,
       }
     })
 

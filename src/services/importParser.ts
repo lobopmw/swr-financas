@@ -9,6 +9,7 @@ export interface ParsedImportItem {
   categoryId: string
   status: 'paid' | 'pending'
   isCreditCard?: boolean
+  installment?: string
 }
 
 export function inferFinanceCategoryId(
