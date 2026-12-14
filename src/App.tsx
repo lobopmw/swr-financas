@@ -891,8 +891,10 @@ export default function App() {
       Math.round((remainingBefore - payload.amountPaidNow) * 100) / 100,
       0,
     )
+    const mode =
+      payload.remainderMode ?? (payload.rolloverRemainder ? 'rollover' : 'keep_open')
 
-    if (!payload.rolloverRemainder) {
+    if (mode === 'keep_open') {
       const newPaidAmount =
         Math.round(((target.paidAmount ?? 0) + payload.amountPaidNow) * 100) / 100
       setTransactions((prev) =>
@@ -913,10 +915,99 @@ export default function App() {
     }
 
     const currentMonth = target.date.slice(0, 7)
-    const nextMonth = shiftMonthKey(currentMonth, 1)
     const totalPaidOnCurrent =
       Math.round(((target.paidAmount ?? 0) + payload.amountPaidNow) * 100) / 100
+    const originalTotal = target.amount
+
+    if (mode === 'installments') {
+      const count = Math.max(2, Math.min(24, Math.round(payload.installmentsCount ?? 3)))
+      const perInstallment =
+        payload.installmentAmount && payload.installmentAmount > 0
+          ? Math.round(payload.installmentAmount * 100) / 100
+          : Math.round((remainder / count) * 100) / 100
+      const firstMonth = shiftMonthKey(currentMonth, 1)
+      const lastMonth = shiftMonthKey(currentMonth, count)
+      const pad2 = (n: number) => String(n).padStart(2, '0')
+      const originNote = `Fatura original ${formatCurrency(originalTotal)} · Pago ${formatCurrency(totalPaidOnCurrent)} · Restante parcelado em ${count}x de ${formatCurrency(perInstallment)} (${formatMonthLabel(firstMonth)} a ${formatMonthLabel(lastMonth)})`
+      const nowIso = new Date().toISOString()
+
+      const generatedCardItems: CreditCardItem[] = []
+      setTransactions((prev) => {
+        const updated = prev.map((t) =>
+          t.id === target.id
+            ? {
+                ...t,
+                amount: totalPaidOnCurrent,
+                status: 'paid' as const,
+                paidAt: payload.paidAt,
+                paidAmount: undefined,
+                rolloverNote: originNote,
+              }
+            : t,
+        )
+
+        for (let i = 1; i <= count; i++) {
+          const mKey = shiftMonthKey(currentMonth, i)
+          const label = `${pad2(i)}/${pad2(count)}`
+          const futureNote = `Inclui parcela ${label} (${formatCurrency(perInstallment)}) da fatura de ${formatMonthLabel(currentMonth)}`
+          const futureDate = moveDateToMonth(target.date, mKey)
+
+          generatedCardItems.push({
+            id: crypto.randomUUID(),
+            monthKey: mKey,
+            cardName: target.description,
+            description: `Parcelamento fatura ${formatMonthLabel(currentMonth)}`,
+            amount: perInstallment,
+            date: futureDate,
+            categoryId: 'exp-outros',
+            installment: label,
+            createdAt: nowIso,
+          })
+
+          const existingIdx = updated.findIndex(
+            (t) =>
+              t.isCreditCard &&
+              t.date.startsWith(mKey) &&
+              t.description.toLowerCase() === target.description.toLowerCase(),
+          )
+
+          if (existingIdx >= 0) {
+            const cur = updated[existingIdx]
+            updated[existingIdx] = {
+              ...cur,
+              amount: Math.round((cur.amount + perInstallment) * 100) / 100,
+              rolloverNote: cur.rolloverNote ? `${cur.rolloverNote} · ${futureNote}` : futureNote,
+            }
+          } else {
+            updated.unshift({
+              id: crypto.randomUUID(),
+              type: 'expense',
+              amount: perInstallment,
+              description: target.description,
+              categoryId: target.categoryId,
+              date: futureDate,
+              status: 'pending',
+              isFixed: false,
+              isCreditCard: true,
+              cardBrand: target.cardBrand,
+              rolloverNote: futureNote,
+              createdAt: nowIso,
+            })
+          }
+        }
+        return updated
+      })
+
+      setCardItems((prev) => [...generatedCardItems, ...prev])
+      showToast(
+        `Pago ${formatCurrency(payload.amountPaidNow)}. Restante parcelado em ${count}x de ${formatCurrency(perInstallment)} (${formatMonthLabel(firstMonth)} a ${formatMonthLabel(lastMonth)})!`,
+      )
+      return
+    }
+
+    const nextMonth = shiftMonthKey(currentMonth, 1)
     const noteText = `Inclui ${formatCurrency(remainder)} restante da fatura de ${formatMonthLabel(currentMonth)}`
+    const originRolloverNote = `Fatura original ${formatCurrency(originalTotal)} · Pago ${formatCurrency(totalPaidOnCurrent)} · Restante de ${formatCurrency(remainder)} transferido para ${formatMonthLabel(nextMonth)}`
 
     setTransactions((prev) => {
       const nextMonthCard = prev.find(
@@ -934,6 +1025,7 @@ export default function App() {
             status: 'paid' as const,
             paidAt: payload.paidAt,
             paidAmount: undefined,
+            rolloverNote: originRolloverNote,
           }
         }
         if (nextMonthCard && t.id === nextMonthCard.id) {
