@@ -294,7 +294,7 @@ export function CreditCardStatementView({
               Lançar manual
             </button>
 
-            {items.length > 0 && (
+            {(items.length > 0 || Boolean(cardTransaction)) && (
               <button
                 type="button"
                 onClick={onClearMonthCardItems}

@@ -749,32 +749,36 @@ export default function App() {
   }
 
   function handleClearMonthCardItems() {
-    if (!window.confirm(`Remover todos os itens detalhados da fatura de ${formatMonthLabel(monthKey)}?`)) {
-      return
-    }
-    const nextCardItems = cardItems.filter((it) => it.monthKey !== monthKey)
-    setCardItems(nextCardItems)
-
-    const pendingCardTx = transactions.find(
+    const itemsInMonth = cardItems.filter((it) => it.monthKey === monthKey)
+    const cardTxsInMonth = transactions.filter(
       (t) =>
         t.type === 'expense' &&
         t.isCreditCard &&
-        t.status === 'pending' &&
-        t.date.startsWith(monthKey),
+        (getTransactionMonthKey(t) === monthKey || t.date.startsWith(monthKey)),
     )
+    if (itemsInMonth.length === 0 && cardTxsInMonth.length === 0) return
 
-    let nextTransactions = transactions
+    const parts: string[] = []
+    if (itemsInMonth.length > 0) parts.push(`${itemsInMonth.length} compra(s) detalhada(s)`)
+    if (cardTxsInMonth.length > 0)
+      parts.push(`${cardTxsInMonth.length} lançamento(s) de cartão no Painel`)
+
     if (
-      pendingCardTx &&
-      window.confirm(
-        `Também remover o lançamento pendente "${pendingCardTx.description}" (${formatCurrency(pendingCardTx.amount)}) do Painel de ${formatMonthLabel(monthKey)}?`,
+      !window.confirm(
+        `Zerar completamente a fatura de ${formatMonthLabel(monthKey)}?\n\nIsso removerá ${parts.join(' e ')} (inclusive pagos ou manuais).`,
       )
     ) {
-      nextTransactions = transactions.filter((t) => t.id !== pendingCardTx.id)
-      setTransactions(nextTransactions)
+      return
     }
 
-    showToast('Fatura limpa com sucesso.')
+    const nextCardItems = cardItems.filter((it) => it.monthKey !== monthKey)
+    const removeIds = new Set(cardTxsInMonth.map((t) => t.id))
+    const nextTransactions = transactions.filter((t) => !removeIds.has(t.id))
+
+    setCardItems(nextCardItems)
+    setTransactions(nextTransactions)
+
+    showToast(`Fatura de ${formatMonthLabel(monthKey)} zerada completamente (itens + Painel).`)
   }
 
   function handlePurgeBeforeDecember2026() {
