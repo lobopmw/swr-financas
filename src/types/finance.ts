@@ -25,6 +25,7 @@ export interface Category {
   color: string
   icon: CategoryIconName
   active: boolean
+  monthlyBudget?: number // Limite de gasto por mês (só despesas). Vazio = sem orçamento.
 }
 
 export interface Transaction {

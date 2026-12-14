@@ -28,12 +28,18 @@ import {
   Upload,
   X,
   SquarePlus,
+  PiggyBank,
+  CalendarDays,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminUsersModal } from './components/AdminUsersModal'
 import { usePendingUsers } from './hooks/usePendingUsers'
 import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAssistantDrawer'
 import { AuthGateScreen } from './components/AuthGateScreen'
+import { BudgetMiniCard, BudgetsView } from './components/BudgetsView'
+import { CalendarView } from './components/CalendarView'
+import { MonthReportCard } from './components/MonthReportCard'
+import { setCategoryBudget } from './logic/budget'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
@@ -126,7 +132,7 @@ export default function App() {
   const [isInstallOpen, setIsInstallOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [importDefaultDest, setImportDefaultDest] = useState<ImportDestination>('credit_card')
-  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement'>('dashboard')
+  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar'>('dashboard')
   const [showCardAddForm, setShowCardAddForm] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false)
@@ -1331,6 +1337,38 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setActiveView('budgets')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+                activeView === 'budgets'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <PiggyBank className="h-4 w-4 text-emerald-500" />
+              Orçamentos
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('calendar')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+                activeView === 'calendar'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <CalendarDays className="h-4 w-4 text-amber-500" />
+              Calendário
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setIsAlertsDrawerOpen(true)
                 setIsMobileMenuOpen(false)
               }}
@@ -1755,7 +1793,7 @@ export default function App() {
               <div className="space-y-3">
                 <div className="hidden md:block">
                   <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-                    {activeView === 'card_statement' ? 'Fatura do Cartão' : 'Painel financeiro'}
+                    {activeView === 'card_statement' ? 'Fatura do Cartão' : activeView === 'budgets' ? 'Orçamentos' : activeView === 'calendar' ? 'Calendário de vencimentos' : 'Painel financeiro'}
                   </h1>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
                     Olá, <strong className="text-slate-700 dark:text-slate-200">{firstName}</strong> ·{' '}
@@ -1916,7 +1954,25 @@ export default function App() {
             </div>
           )}
 
-          {activeView === 'card_statement' ? (
+          {activeView === 'budgets' ? (
+            <BudgetsView
+              monthTransactions={monthTransactions}
+              categories={categories}
+              monthCardItems={monthCardItems}
+              monthLabel={formatMonthLabel(monthKey)}
+              onSetBudget={(id, value) => {
+                setCategories((prev) => setCategoryBudget(prev, id, value))
+                showToast(value && value > 0 ? 'Limite salvo.' : 'Limite removido.')
+              }}
+            />
+          ) : activeView === 'calendar' ? (
+            <CalendarView
+              transactions={transactions}
+              categories={categories}
+              monthKey={monthKey}
+              onPay={(tx) => setPayingTransaction(tx)}
+            />
+          ) : activeView === 'card_statement' ? (
             <CreditCardStatementView
               monthKey={monthKey}
               categories={categories}
@@ -2005,7 +2061,22 @@ export default function App() {
                   />
                 </div>
 
-                <div className="lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
+                <div className="space-y-5 lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
+                  <BudgetMiniCard
+                    monthTransactions={monthTransactions}
+                    categories={categories}
+                    monthCardItems={monthCardItems}
+                    onOpen={() => {
+                      setActiveView('budgets')
+                      window.scrollTo({ top: 0 })
+                    }}
+                  />
+                  <MonthReportCard
+                    monthKey={monthKey}
+                    transactions={transactions}
+                    cardItems={cardItems}
+                    categories={categories}
+                  />
                   <CategoryBreakdown
                     transactions={monthTransactions}
                     categories={categories}
@@ -2142,7 +2213,7 @@ export default function App() {
         isOpen={isAssistantOpen}
         hasGeminiKey={hasGeminiKey}
         currentMonthKey={monthKey}
-        activeView={activeView}
+        activeView={activeView === 'card_statement' ? 'card_statement' : 'dashboard'}
         categories={categories}
         transactions={transactions}
         cardItems={cardItems}
