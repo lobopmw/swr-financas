@@ -706,7 +706,12 @@ export default function App() {
       createdAt: nowIso,
     }))
 
-    const nextAllCardItems = [...created, ...cardItems]
+    // Ao importar uma fatura fechada (PDF/lote), substitui os itens antigos daquele mês para evitar duplicação
+    const baseItems =
+      statementMeta || created.length >= 5
+        ? cardItems.filter((it) => it.monthKey !== targetMonthKey)
+        : cardItems
+    const nextAllCardItems = [...created, ...baseItems]
     setCardItems(nextAllCardItems)
 
     if (updatePanelTotal) {

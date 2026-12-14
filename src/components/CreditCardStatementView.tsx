@@ -240,6 +240,17 @@ export function CreditCardStatementView({
               <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
                 {formatMonthLabel(monthKey)}
               </span>
+              {cardTransaction && (
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    cardTransaction.status === 'paid'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-amber-500/20 text-amber-200'
+                  }`}
+                >
+                  {cardTransaction.status === 'paid' ? 'Fatura paga' : 'Em aberto'}
+                </span>
+              )}
             </div>
 
             <h2 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
@@ -248,7 +259,7 @@ export function CreditCardStatementView({
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-300">
               <span>
-                Fatura no Painel:{' '}
+                {cardTransaction?.status === 'paid' ? 'Pago no Painel:' : 'Fatura no Painel:'}{' '}
                 <strong className="text-white">{formatCurrency(panelTotal)}</strong>
               </span>
               <span>
@@ -256,6 +267,12 @@ export function CreditCardStatementView({
                 <strong className="text-teal-300">{formatCurrency(stats.total)}</strong>
               </span>
             </div>
+
+            {cardTransaction?.rolloverNote && (
+              <p className="inline-flex items-center gap-1.5 rounded-lg bg-blue-500/20 px-2.5 py-1 text-xs text-blue-100">
+                {cardTransaction.rolloverNote}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -277,7 +294,18 @@ export function CreditCardStatementView({
               Lançar manual
             </button>
 
-            {hasDifference && (
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearMonthCardItems}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 px-3 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/30"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Limpar fatura
+              </button>
+            )}
+
+            {hasDifference && cardTransaction?.status !== 'paid' && (
               <button
                 type="button"
                 onClick={() => onSyncTotalToMonthly(stats.total)}
