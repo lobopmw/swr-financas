@@ -63,6 +63,39 @@ export function useUpdateAvailable(): { available: boolean; apply: () => void } 
   }
 }
 
+export async function checkForWebUpdateNow(): Promise<'available' | 'up_to_date' | 'unsupported'> {
+  if (!('serviceWorker' in navigator)) return 'unsupported'
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/')
+    if (!reg) return 'unsupported'
+    await reg.update()
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      setWaiting(reg.waiting)
+      return 'available'
+    }
+    // Se acabou de começar a instalar, espera brevemente pelo estado installed
+    if (reg.installing) {
+      const installing = reg.installing
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 4000)
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'installed' || installing.state === 'redundant') {
+            window.clearTimeout(timer)
+            resolve()
+          }
+        })
+      })
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        setWaiting(reg.waiting)
+        return 'available'
+      }
+    }
+    return waitingWorker ? 'available' : 'up_to_date'
+  } catch {
+    return 'unsupported'
+  }
+}
+
 /* ---------- Conexão ---------- */
 
 export function useOnline(): boolean {

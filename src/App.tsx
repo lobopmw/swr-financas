@@ -1,19 +1,13 @@
 import {
   Bell,
   BellRing,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Cloud,
   CloudOff,
-  Copy,
   CreditCard,
-  Database,
-  Download,
-  ExternalLink,
   EyeOff,
   FileUp,
-  FolderCog,
   Landmark,
   LayoutDashboard,
   Loader2,
@@ -22,15 +16,11 @@ import {
   Moon,
   Plus,
   Settings,
-  Shield,
-  ShoppingCart,
+  Smartphone,
   Sparkles,
   Sun,
   Target,
-  Trash2,
-  Upload,
   X,
-  SquarePlus,
   PiggyBank,
   CalendarDays,
 } from 'lucide-react'
@@ -38,6 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminUsersModal } from './components/AdminUsersModal'
 import { usePendingUsers } from './hooks/usePendingUsers'
 import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAssistantDrawer'
+import { AppsAndUpdatesModal } from './components/AppsAndUpdatesModal'
 import { AuthGateScreen } from './components/AuthGateScreen'
 import { BudgetMiniCard, BudgetsView } from './components/BudgetsView'
 import { CalendarView } from './components/CalendarView'
@@ -57,7 +48,9 @@ import { SettingsModal } from './components/SettingsModal'
 import { SmartImportModal, type ImportDestination } from './components/SmartImportModal'
 import { SummaryCards } from './components/SummaryCards'
 import { InstallAppModal, InstallHint, PwaStatusBanners, type PwaAccent } from './pwa/PwaUi'
+import { useUpdateAvailable } from './pwa/pwa'
 import { SwrLogo } from './components/SwrLogo'
+import { SystemHubModal } from './components/SystemHubModal'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
 import type { AssistantAction } from './services/aiAssistantService'
@@ -145,12 +138,9 @@ export default function App() {
   const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar' | 'hidden_expenses' | 'debts' | 'goals'>('dashboard')
   const [showCardAddForm, setShowCardAddForm] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false)
-  const [openSidebarSection, setOpenSidebarSection] = useState<
-    'dados' | 'sistema' | 'ecossistema' | null
-  >(null)
-  const toggleSidebarSection = (sec: 'dados' | 'sistema' | 'ecossistema') =>
-    setOpenSidebarSection((cur) => (cur === sec ? null : sec))
+  const [isAppsModalOpen, setIsAppsModalOpen] = useState(false)
+  const [isSystemHubOpen, setIsSystemHubOpen] = useState(false)
+  const pwaUpdate = useUpdateAvailable()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [avatarDataUrl, setAvatarDataUrl] = useState<string>(loadAvatar)
 
@@ -1638,247 +1628,45 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Submenus recolhíveis (começam fechados para eliminar poluição e rolagem) */}
-        <div className="space-y-1 border-t border-slate-200/70 pt-2 dark:border-slate-800/70">
-          {/* 2. Dados & Importação */}
-          <div>
-            <button
-              type="button"
-              onClick={() => toggleSidebarSection('dados')}
-              className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            >
-              <span className="flex items-center gap-2">
-                <FileUp className="h-3.5 w-3.5 text-indigo-400" />
-                Dados & Importação
+        {/* Utilitários compactos: apenas 2 botões limpos (sem menus aninhados) */}
+        <div className="space-y-1 border-t border-slate-200/70 pt-2.5 dark:border-slate-800/70">
+          <button
+            type="button"
+            onClick={() => {
+              setIsAppsModalOpen(true)
+              setIsMobileMenuOpen(false)
+            }}
+            className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
+          >
+            <span className="flex items-center gap-2.5">
+              <Smartphone className="h-4 w-4 text-teal-500" />
+              Apps & Atualização
+            </span>
+            {pwaUpdate.available && (
+              <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                Nova
               </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${
-                  openSidebarSection === 'dados' ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {openSidebarSection === 'dados' && (
-              <div className="mt-0.5 ml-3 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDefaultDest('credit_card')
-                    setIsImportModalOpen(true)
-                    setIsMobileMenuOpen(false)
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-                >
-                  <FileUp className="h-3.5 w-3.5 text-indigo-400" />
-                  Importar Extrato / PDF
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleProjectAllFixedFor12Months()
-                    setIsMobileMenuOpen(false)
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-teal-700 transition hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-500/10"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  Projetar fixos (12 meses)
-                </button>
-
-                {previousFixedTransactions.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleCopyFixedFromPreviousMonth()
-                      setIsMobileMenuOpen(false)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-teal-700 transition hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-500/10"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    Copiar fixos do mês anterior
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setIsBackupMenuOpen((v) => !v)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-                >
-                  <span className="flex items-center gap-2">
-                    <Database className="h-3.5 w-3.5 text-slate-400" />
-                    Exportar & Backup
-                  </span>
-                  <ChevronDown
-                    className={`h-3 w-3 text-slate-400 transition-transform ${
-                      isBackupMenuOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {isBackupMenuOpen && (
-                  <div className="ml-3 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-800">
-                    <button
-                      type="button"
-                      disabled={monthTransactions.length === 0}
-                      onClick={() => exportMonthCsv(monthKey, monthTransactions, categories)}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-                    >
-                      <Download className="h-3 w-3" />
-                      Exportar CSV do mês
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => exportBackupJson(categories, transactions, cardItems)}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-                    >
-                      <Download className="h-3 w-3" />
-                      Baixar backup JSON
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-                    >
-                      <Upload className="h-3 w-3" />
-                      Restaurar backup
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handlePurgeBeforeDecember2026}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-medium text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      Limpar meses &lt; Dez/2026
-                    </button>
-                  </div>
-                )}
-              </div>
             )}
-          </div>
-
-          {/* 3. Sistema */}
-          <div>
-            <button
-              type="button"
-              onClick={() => toggleSidebarSection('sistema')}
-              className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            >
-              <span className="flex items-center gap-2">
-                <Settings className="h-3.5 w-3.5 text-slate-400" />
-                Sistema
-                {pendingUsersCount > 0 && (
-                  <span className="rounded-full bg-amber-500 px-1.5 text-[10px] font-bold normal-case tracking-normal text-white">
-                    {pendingUsersCount}
-                  </span>
-                )}
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${
-                  openSidebarSection === 'sistema' ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {openSidebarSection === 'sistema' && (
-              <div className="mt-0.5 ml-3 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCatModalOpen(true)
-                    setIsMobileMenuOpen(false)
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-                >
-                  <FolderCog className="h-3.5 w-3.5" />
-                  Categorias
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsSettingsOpen(true)
-                    setIsMobileMenuOpen(false)
-                  }}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-                >
-                  <span className="flex items-center gap-2">
-                    <Settings className="h-3.5 w-3.5 text-indigo-400" />
-                    Configurações (IA)
-                  </span>
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      hasGeminiKey ? 'bg-emerald-500' : 'bg-amber-400'
-                    }`}
-                  />
-                </button>
-
-                {authSession?.profile?.role === 'admin' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAdminModalOpen(true)
-                      setIsMobileMenuOpen(false)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-                  >
-                    <Shield className="h-3.5 w-3.5 text-teal-500" />
-                    Usuários (Admin)
-                    {pendingUsersCount > 0 && (
-                      <span className="ml-auto rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
-                        {pendingUsersCount}
-                      </span>
-                    )}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          </button>
 
           <button
             type="button"
             onClick={() => {
-              setIsInstallOpen(true)
+              setIsSystemHubOpen(true)
               setIsMobileMenuOpen(false)
             }}
-            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
           >
-            <SquarePlus className="h-3.5 w-3.5 text-blue-500" />
-            Instalar na tela de início
-          </button>
-
-          {/* 4. Ecossistema SWR */}
-          <div>
-            <button
-              type="button"
-              onClick={() => toggleSidebarSection('ecossistema')}
-              className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            >
-              <span className="flex items-center gap-2">
-                <ExternalLink className="h-3.5 w-3.5 text-emerald-500" />
-                Ecossistema SWR
+            <span className="flex items-center gap-2.5">
+              <Settings className="h-4 w-4 text-slate-400" />
+              Configurações & Dados
+            </span>
+            {pendingUsersCount > 0 && (
+              <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {pendingUsersCount}
               </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${
-                  openSidebarSection === 'ecossistema' ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {openSidebarSection === 'ecossistema' && (
-              <div className="mt-1 ml-3 space-y-1 border-l border-slate-200 pl-2 dark:border-slate-800">
-                <a
-                  href="https://compras.swrdev.com.br/"
-                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-800 dark:bg-[#0d1424] dark:text-slate-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-400"
-                >
-                  <span className="flex items-center gap-2">
-                    <ShoppingCart className="h-3.5 w-3.5 text-emerald-500" />
-                    SWR Compras
-                  </span>
-                  <ExternalLink className="h-3 w-3 opacity-60" />
-                </a>
-              </div>
             )}
-          </div>
+          </button>
         </div>
       </div>
 
@@ -2576,6 +2364,35 @@ export default function App() {
         appName="SWR Finanças"
         url={FIN_URL}
         accent={PWA_ACCENT}
+      />
+
+      <AppsAndUpdatesModal
+        isOpen={isAppsModalOpen}
+        onClose={() => setIsAppsModalOpen(false)}
+        onOpenInstallPwa={() => setIsInstallOpen(true)}
+      />
+
+      <SystemHubModal
+        isOpen={isSystemHubOpen}
+        isAdmin={isAdmin}
+        pendingUsersCount={pendingUsersCount}
+        hasGeminiKey={hasGeminiKey}
+        hasMonthTransactions={monthTransactions.length > 0}
+        hasPreviousFixed={previousFixedTransactions.length > 0}
+        onClose={() => setIsSystemHubOpen(false)}
+        onOpenImport={() => {
+          setImportDefaultDest('credit_card')
+          setIsImportModalOpen(true)
+        }}
+        onOpenCategories={() => setIsCatModalOpen(true)}
+        onOpenAiSettings={() => setIsSettingsOpen(true)}
+        onOpenAdminUsers={() => setIsAdminModalOpen(true)}
+        onProjectFixed12={handleProjectAllFixedFor12Months}
+        onCopyPreviousFixed={handleCopyFixedFromPreviousMonth}
+        onExportCsv={() => exportMonthCsv(monthKey, monthTransactions, categories)}
+        onExportJson={() => exportBackupJson(categories, transactions, cardItems)}
+        onRestoreBackup={() => fileInputRef.current?.click()}
+        onPurgeOldMonths={handlePurgeBeforeDecember2026}
       />
       <InstallHint appName="SWR Finanças" url={FIN_URL} accent={PWA_ACCENT} storageKey="swr_financas_install_hint_v1" />
       <PwaStatusBanners accent={PWA_ACCENT} />
