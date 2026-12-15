@@ -5,6 +5,7 @@ import {
   Clock,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   RefreshCw,
   Send,
@@ -22,6 +23,7 @@ import {
   adminCreateUser,
   adminDeleteUser,
   adminListAllUsers,
+  adminSetUserPassword,
   adminUpdateUserAccess,
   type AuthSession,
   type UserProfile,
@@ -124,6 +126,13 @@ export function AdminUsersModal({
     needsEmailConfirmation: boolean
   } | null>(null)
 
+  const [passwordTarget, setPasswordTarget] = useState<UserProfile | null>(null)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showNewPassword, setShowNewPassword] = useState(true)
+  const [savingPassword, setSavingPassword] = useState(false)
+  const [passwordDone, setPasswordDone] = useState<{ user: UserProfile; password: string } | null>(null)
+
   async function loadUsers() {
     setLoading(true)
     setError('')
@@ -142,6 +151,10 @@ export function AdminUsersModal({
       setCreated(null)
       setForm(EMPTY_FORM)
       setFormOpen(false)
+      setPasswordTarget(null)
+      setNewPassword('')
+      setConfirmPassword('')
+      setPasswordDone(null)
       return
     }
     void loadUsers()
@@ -252,6 +265,50 @@ export function AdminUsersModal({
     }
   }
 
+  function openPasswordForm(user: UserProfile) {
+    setFormOpen(false)
+    setCreated(null)
+    setPasswordDone(null)
+    setError('')
+    setPasswordTarget(user)
+    setNewPassword('')
+    setConfirmPassword('')
+    setShowNewPassword(true)
+  }
+
+  async function handleSavePassword(e: FormEvent) {
+    e.preventDefault()
+    if (!passwordTarget) return
+    setError('')
+    if (newPassword.length < 6) return setError('A nova senha precisa ter pelo menos 6 caracteres.')
+    if (newPassword !== confirmPassword) return setError('As senhas digitadas não coincidem.')
+    setSavingPassword(true)
+    try {
+      await adminSetUserPassword(session, passwordTarget.id, newPassword)
+      setPasswordDone({ user: passwordTarget, password: newPassword })
+      setPasswordTarget(null)
+      setNewPassword('')
+      setConfirmPassword('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao alterar senha.')
+    } finally {
+      setSavingPassword(false)
+    }
+  }
+
+  function passwordShareMessage() {
+    if (!passwordDone) return ''
+    const first = firstName(passwordDone.user.fullName)
+    return [
+      `Olá${first ? `, ${first}` : ''}!`,
+      `Sua senha de acesso ao ${appName} foi atualizada.`,
+      '',
+      `Acesse: ${appUrl}`,
+      `E-mail: ${passwordDone.user.email}`,
+      `Nova senha: ${passwordDone.password}`,
+    ].join('\n')
+  }
+
   function accessMessage(): string {
     if (!created) return ''
     const lines = [
@@ -331,6 +388,139 @@ export function AdminUsersModal({
         </div>
 
         {error && <p className="mb-3 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-400">{error}</p>}
+
+        {passwordTarget && (
+          <form
+            onSubmit={handleSavePassword}
+            className="mb-4 space-y-3 rounded-xl border border-sky-500/35 bg-sky-500/5 p-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                  <KeyRound className="h-4 w-4 text-sky-500" />
+                  {passwordTarget.id === session.userId
+                    ? 'Alterar minha senha'
+                    : `Alterar senha de ${passwordTarget.fullName || passwordTarget.email}`}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{passwordTarget.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPasswordTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Nova senha
+                <div className="mt-1 flex gap-1.5">
+                  <div className="relative flex-1">
+                    <input
+                      className={`${inputCls} pr-9`}
+                      type={showNewPassword ? 'text' : 'password'}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      autoComplete="new-password"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      title={showNewPassword ? 'Ocultar' : 'Mostrar'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    >
+                      {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pwd = generatePassword()
+                      setNewPassword(pwd)
+                      setConfirmPassword(pwd)
+                      setShowNewPassword(true)
+                    }}
+                    title="Gerar senha aleatória"
+                    className="rounded-xl border border-slate-200 px-2.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <Wand2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Confirmar nova senha
+                <input
+                  className={`mt-1 ${inputCls}`}
+                  type={showNewPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Repita a nova senha"
+                  autoComplete="new-password"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPasswordTarget(null)}
+                className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingPassword}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white disabled:opacity-60 ${a.btn}`}
+              >
+                {savingPassword && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Salvar nova senha
+              </button>
+            </div>
+          </form>
+        )}
+
+        {passwordDone && (
+          <div className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4">
+            <p className="text-sm font-bold text-slate-900 dark:text-white">
+              {passwordDone.user.id === session.userId
+                ? 'Sua senha foi alterada com sucesso!'
+                : `Senha de ${passwordDone.user.fullName || passwordDone.user.email} alterada!`}
+            </p>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+              A nova senha já vale imediatamente no SWR Compras (Web, Desktop e Android) e no SWR Finanças.
+            </p>
+            <div className="mt-3 flex gap-2">
+              {passwordDone.user.id !== session.userId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShare({
+                      open: true,
+                      title: 'Enviar nova senha',
+                      headline: `Para ${passwordDone.user.fullName || passwordDone.user.email}`,
+                      name: passwordDone.user.fullName,
+                      message: passwordShareMessage(),
+                    })
+                  }
+                  className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-white ${a.btn}`}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Enviar nova senha
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPasswordDone(null)}
+                className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        )}
 
         {formOpen && (
           <form
@@ -565,13 +755,33 @@ export function AdminUsersModal({
                         <p className="truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
                       </div>
                       {isSelf ? (
-                        <span className={`inline-flex items-center gap-1 text-xs font-medium ${a.text}`}>
-                          <CheckCircle2 className="h-4 w-4" />
-                          Você
-                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openPasswordForm(user)}
+                            title="Alterar minha senha"
+                            className="inline-flex items-center gap-1 rounded-lg bg-sky-500/10 px-2.5 py-1.5 text-xs font-semibold text-sky-500 hover:bg-sky-500/20"
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            Senha
+                          </button>
+                          <span className={`inline-flex items-center gap-1 text-xs font-medium ${a.text}`}>
+                            <CheckCircle2 className="h-4 w-4" />
+                            Você
+                          </span>
+                        </div>
                       ) : (
                         <div className="flex shrink-0 items-center gap-1">
                           {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin text-slate-400" />}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => openPasswordForm(user)}
+                            title="Alterar senha"
+                            className="rounded-lg bg-sky-500/10 p-1.5 text-sky-500 hover:bg-sky-500/20"
+                          >
+                            <KeyRound className="h-4 w-4" />
+                          </button>
                           <button
                             type="button"
                             disabled={busy}

@@ -54,3 +54,35 @@ end;
 $$;
 
 grant execute on function public.admin_delete_user(uuid) to authenticated;
+
+-- Função segura (SECURITY DEFINER) para Admin alterar a senha de qualquer usuário
+create or replace function public.admin_set_user_password(
+  target_user_id uuid,
+  new_password text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, auth, extensions
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Apenas administradores podem alterar senhas.';
+  end if;
+
+  if new_password is null or length(new_password) < 6 then
+    raise exception 'A nova senha precisa ter pelo menos 6 caracteres.';
+  end if;
+
+  update auth.users
+  set encrypted_password = crypt(new_password, gen_salt('bf')),
+      updated_at = now()
+  where id = target_user_id;
+
+  if not found then
+    raise exception 'Usuário não encontrado.';
+  end if;
+end;
+$$;
+
+grant execute on function public.admin_set_user_password(uuid, text) to authenticated;

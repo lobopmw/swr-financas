@@ -448,6 +448,49 @@ export async function adminDeleteUser(
   }
 }
 
+export async function adminSetUserPassword(
+  session: AuthSession,
+  targetUserId: string,
+  newPassword: string,
+): Promise<void> {
+  if (!newPassword || newPassword.length < 6) {
+    throw new Error('A nova senha precisa ter pelo menos 6 caracteres.')
+  }
+  const fresh = await refreshAccessTokenIfNeeded(session)
+
+  // Própria senha: usa endpoint nativo do Supabase Auth (não depende de RPC)
+  if (targetUserId === fresh.userId) {
+    const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      method: 'PUT',
+      headers: baseHeaders(fresh.accessToken),
+      body: JSON.stringify({ password: newPassword }),
+    })
+    if (!resp.ok) {
+      throw new Error(await parseError(resp, 'Erro ao alterar sua senha.'))
+    }
+    return
+  }
+
+  // Senha de outro usuário: usa RPC segura (SECURITY DEFINER)
+  const resp = await fetch(`${SUPABASE_URL}/rest/v1/rpc/admin_set_user_password`, {
+    method: 'POST',
+    headers: baseHeaders(fresh.accessToken),
+    body: JSON.stringify({
+      target_user_id: targetUserId,
+      new_password: newPassword,
+    }),
+  })
+  if (!resp.ok) {
+    const msg = await parseError(resp, 'Erro ao alterar senha do usuário.')
+    if (msg.toLowerCase().includes('admin_set_user_password') || resp.status === 404) {
+      throw new Error(
+        'Função admin_set_user_password ainda não criada no Supabase. Execute o SQL atualizado no SQL Editor.',
+      )
+    }
+    throw new Error(msg)
+  }
+}
+
 export async function updateMyFullName(
   session: AuthSession,
   fullName: string,
