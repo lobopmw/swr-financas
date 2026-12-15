@@ -305,6 +305,35 @@ export async function signOutAccount(): Promise<void> {
   saveAuthSession(null)
 }
 
+/** Altera a senha do próprio usuário logado (PUT /auth/v1/user). */
+export async function updateMyPassword(session: AuthSession, newPassword: string): Promise<void> {
+  const clean = newPassword.trim()
+  if (clean.length < 6) throw new Error('A nova senha deve ter pelo menos 6 caracteres.')
+  const fresh = await refreshAccessTokenIfNeeded(session)
+  const resp = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/user`, {
+    method: 'PUT',
+    headers: baseHeaders(fresh.accessToken),
+    body: JSON.stringify({ password: clean }),
+  })
+  if (!resp.ok) {
+    throw new Error(await parseError(resp, 'Não foi possível alterar a senha.'))
+  }
+}
+
+/** Envia e-mail oficial do Supabase para redefinir a senha de um usuário. */
+export async function sendPasswordResetEmail(email: string): Promise<void> {
+  const clean = email.trim().toLowerCase()
+  if (!clean || !clean.includes('@')) throw new Error('E-mail inválido.')
+  const resp = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/recover`, {
+    method: 'POST',
+    headers: baseHeaders(),
+    body: JSON.stringify({ email: clean }),
+  })
+  if (!resp.ok) {
+    throw new Error(await parseError(resp, 'Não foi possível enviar o e-mail de redefinição.'))
+  }
+}
+
 // --- Administração de Usuários (mesma tabela profiles do SWR Compras) ---
 
 export async function adminListAllUsers(

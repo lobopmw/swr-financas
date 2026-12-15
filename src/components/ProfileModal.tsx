@@ -1,6 +1,6 @@
-import { Camera, Loader2, Trash2, User, X } from 'lucide-react'
+import { Camera, CheckCircle2, KeyRound, Loader2, Trash2, User, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { AuthSession } from '../services/supabaseService'
+import { updateMyPassword, type AuthSession } from '../services/supabaseService'
 
 interface ProfileModalProps {
   isOpen: boolean
@@ -53,6 +53,11 @@ export function ProfileModal({
   const [previewAvatar, setPreviewAvatar] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwdSaving, setPwdSaving] = useState(false)
+  const [pwdMsg, setPwdMsg] = useState('')
+  const [pwdError, setPwdError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -60,6 +65,10 @@ export function ProfileModal({
     setFullName(session.profile?.fullName || '')
     setPreviewAvatar(avatarDataUrl)
     setError('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setPwdMsg('')
+    setPwdError('')
   }, [isOpen, session, avatarDataUrl])
 
   if (!isOpen) return null
@@ -88,6 +97,30 @@ export function ProfileModal({
       setError(err instanceof Error ? err.message : 'Erro ao salvar perfil.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleChangePassword() {
+    setPwdError('')
+    setPwdMsg('')
+    if (newPassword.trim().length < 6) {
+      setPwdError('A nova senha deve ter pelo menos 6 caracteres.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError('As senhas não coincidem.')
+      return
+    }
+    setPwdSaving(true)
+    try {
+      await updateMyPassword(session, newPassword)
+      setNewPassword('')
+      setConfirmPassword('')
+      setPwdMsg('Senha alterada com sucesso!')
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : 'Não foi possível alterar a senha.')
+    } finally {
+      setPwdSaving(false)
     }
   }
 
@@ -205,6 +238,46 @@ export function ProfileModal({
             </button>
           </div>
         </form>
+
+        {/* Alterar senha */}
+        <div className="mt-5 space-y-2.5 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+            <KeyRound className="h-3.5 w-3.5 text-teal-500" />
+            Alterar minha senha
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Nova senha (mín. 6)"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            />
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Confirmar nova senha"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            />
+          </div>
+          {pwdError && <p className="text-xs font-medium text-rose-500">{pwdError}</p>}
+          {pwdMsg && (
+            <p className="flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {pwdMsg}
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={pwdSaving || !newPassword}
+            onClick={() => void handleChangePassword()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {pwdSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Atualizar senha
+          </button>
+        </div>
       </div>
     </div>
   )
