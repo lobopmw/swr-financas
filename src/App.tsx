@@ -11,8 +11,10 @@ import {
   Database,
   Download,
   ExternalLink,
+  EyeOff,
   FileUp,
   FolderCog,
+  Landmark,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -24,6 +26,7 @@ import {
   ShoppingCart,
   Sparkles,
   Sun,
+  Target,
   Trash2,
   Upload,
   X,
@@ -44,7 +47,10 @@ import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
 import { CreditCardStatementView } from './components/CreditCardStatementView'
+import { DebtsView } from './components/DebtsView'
 import { DueAlertsDrawer } from './components/DueAlertsBanner'
+import { GoalsView } from './components/GoalsView'
+import { HiddenExpensesView } from './components/HiddenExpensesView'
 import { PayTransactionModal, type PayConfirmPayload } from './components/PayTransactionModal'
 import { ProfileModal } from './components/ProfileModal'
 import { SettingsModal } from './components/SettingsModal'
@@ -67,6 +73,8 @@ import {
   loadAvatar,
   loadCardItems,
   loadCategories,
+  loadDebts,
+  loadGoals,
   loadTheme,
   loadTransactions,
   loadWebAlertsEnabled,
@@ -74,6 +82,8 @@ import {
   saveAvatar,
   saveCardItems,
   saveCategories,
+  saveDebts,
+  saveGoals,
   saveTheme,
   saveTransactions,
   saveWebAlertsEnabled,
@@ -98,7 +108,7 @@ import {
   type FinanceSnapshot,
   type FinanceSyncIO,
 } from './services/financeSync'
-import type { Category, CreditCardItem, Transaction, TransactionType } from './types/finance'
+import type { Category, CreditCardItem, Debt, Goal, Transaction, TransactionType } from './types/finance'
 import {
   formatCurrency,
   formatMonthLabel,
@@ -132,7 +142,7 @@ export default function App() {
   const [isInstallOpen, setIsInstallOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [importDefaultDest, setImportDefaultDest] = useState<ImportDestination>('credit_card')
-  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar'>('dashboard')
+  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar' | 'hidden_expenses' | 'debts' | 'goals'>('dashboard')
   const [showCardAddForm, setShowCardAddForm] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false)
@@ -148,6 +158,8 @@ export default function App() {
   const [categories, setCategories] = useState<Category[]>(loadCategories)
   const [transactions, setTransactions] = useState<Transaction[]>(loadTransactions)
   const [cardItems, setCardItems] = useState<CreditCardItem[]>(loadCardItems)
+  const [debts, setDebts] = useState<Debt[]>(loadDebts)
+  const [goals, setGoals] = useState<Goal[]>(loadGoals)
   const [theme, setTheme] = useState<'light' | 'dark'>(loadTheme)
   const [webAlertsEnabled, setWebAlertsEnabled] = useState<boolean>(loadWebAlertsEnabled)
   const [notificationPermission, setNotificationPermission] = useState<
@@ -229,6 +241,8 @@ export default function App() {
     categories,
     transactions,
     cardItems,
+    debts,
+    goals,
     avatarDataUrl: avatarDataUrl || undefined,
   })
   localSnapRef.current = {
@@ -237,6 +251,8 @@ export default function App() {
     categories,
     transactions,
     cardItems,
+    debts,
+    goals,
     avatarDataUrl: avatarDataUrl || undefined,
   }
   const syncRunningRef = useRef(false)
@@ -267,6 +283,8 @@ export default function App() {
         setCategories(next.categories)
         setTransactions(next.transactions)
         setCardItems(Array.isArray(next.cardItems) ? next.cardItems : [])
+        setDebts(Array.isArray(next.debts) ? next.debts : [])
+        setGoals(Array.isArray(next.goals) ? next.goals : [])
         setAvatarDataUrl(next.avatarDataUrl ?? '')
         return true
       },
@@ -327,6 +345,63 @@ export default function App() {
   }, [avatarDataUrl])
 
   useEffect(() => {
+    saveDebts(debts)
+  }, [debts])
+
+  useEffect(() => {
+    saveGoals(goals)
+  }, [goals])
+
+  function handleSaveGoal(data: Omit<Goal, 'id' | 'createdAt'>, editingId?: string) {
+    if (editingId) {
+      setGoals((prev) => prev.map((g) => (g.id === editingId ? { ...g, ...data } : g)))
+      showToast('Meta atualizada.')
+    } else {
+      const created: Goal = {
+        ...data,
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+      }
+      setGoals((prev) => [created, ...prev])
+      showToast('Meta criada.')
+    }
+  }
+
+  function handleDeleteGoal(id: string) {
+    setGoals((prev) => prev.filter((g) => g.id !== id))
+    showToast('Meta removida.')
+  }
+
+  function handleAdjustGoalSaved(id: string, deltaCents: number) {
+    setGoals((prev) =>
+      prev.map((g) =>
+        g.id === id ? { ...g, savedCents: Math.max(0, g.savedCents + deltaCents) } : g,
+      ),
+    )
+    showToast(deltaCents >= 0 ? 'Aporte registrado na meta!' : 'Retirada registrada na meta.')
+  }
+
+  function handleSaveDebt(data: Omit<Debt, 'id' | 'createdAt'>, editingId?: string) {
+    if (editingId) {
+      setDebts((prev) => prev.map((d) => (d.id === editingId ? { ...d, ...data } : d)))
+      showToast('Dívida atualizada.')
+    } else {
+      const created: Debt = {
+        ...data,
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+      }
+      setDebts((prev) => [created, ...prev])
+      showToast('Dívida cadastrada.')
+    }
+  }
+
+  function handleDeleteDebt(id: string) {
+    setDebts((prev) => prev.filter((d) => d.id !== id))
+    showToast('Dívida removida.')
+  }
+
+  useEffect(() => {
     saveCardItems(cardItems)
   }, [cardItems])
 
@@ -335,7 +410,7 @@ export default function App() {
     if (!isAuthorized || !initialCloudPullDoneRef.current) return
     const timer = window.setTimeout(() => void runCloudSync(), 1200)
     return () => window.clearTimeout(timer)
-  }, [categories, transactions, avatarDataUrl, cardItems, isAuthorized, runCloudSync])
+  }, [categories, transactions, avatarDataUrl, cardItems, debts, goals, isAuthorized, runCloudSync])
 
   useEffect(() => {
     saveWebAlertsEnabled(webAlertsEnabled)
@@ -588,6 +663,16 @@ export default function App() {
       recurrencesAdded = extra.length
       nextTransactions = [...extra, ...withNew]
       setTransactions(nextTransactions)
+      if (data.type === 'expense' && data.goalId) {
+        const deductCents = Math.round(data.amount * 100)
+        setGoals((prev) =>
+          prev.map((g) =>
+            g.id === data.goalId
+              ? { ...g, savedCents: Math.max(0, g.savedCents - deductCents) }
+              : g,
+          ),
+        )
+      }
       showToast(
         recurrencesAdded > 0
           ? `${data.type === 'income' ? 'Ganho' : 'Despesa'} adicionado e repetido nos próximos ${recurrencesAdded} meses!`
@@ -1470,6 +1555,54 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setActiveView('hidden_expenses')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+                activeView === 'hidden_expenses'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <EyeOff className="h-4 w-4 text-violet-500" />
+              Gastos Ocultos
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('debts')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+                activeView === 'debts'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <Landmark className="h-4 w-4 text-rose-500" />
+              Quitação de Dívidas
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('goals')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+                activeView === 'goals'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <Target className="h-4 w-4 text-teal-500" />
+              Metas & Reserva
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setIsAlertsDrawerOpen(true)
                 setIsMobileMenuOpen(false)
               }}
@@ -1894,7 +2027,7 @@ export default function App() {
               <div className="space-y-3">
                 <div className="hidden md:block">
                   <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-                    {activeView === 'card_statement' ? 'Fatura do Cartão' : activeView === 'budgets' ? 'Orçamentos' : activeView === 'calendar' ? 'Calendário de vencimentos' : 'Painel financeiro'}
+                    {activeView === 'card_statement' ? 'Fatura do Cartão' : activeView === 'budgets' ? 'Orçamentos' : activeView === 'calendar' ? 'Calendário de vencimentos' : activeView === 'hidden_expenses' ? 'Gastos Ocultos' : activeView === 'debts' ? 'Quitação de Dívidas' : activeView === 'goals' ? 'Metas & Reserva de Emergência' : 'Painel financeiro'}
                   </h1>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
                     Olá, <strong className="text-slate-700 dark:text-slate-200">{firstName}</strong> ·{' '}
@@ -2075,6 +2208,30 @@ export default function App() {
               categories={categories}
               monthKey={monthKey}
               onPay={(tx) => setPayingTransaction(tx)}
+            />
+          ) : activeView === 'hidden_expenses' ? (
+            <HiddenExpensesView
+              monthKey={monthKey}
+              transactions={transactions}
+              cardItems={cardItems}
+              categories={categories}
+            />
+          ) : activeView === 'debts' ? (
+            <DebtsView
+              monthKey={monthKey}
+              debts={debts}
+              onSaveDebt={handleSaveDebt}
+              onDeleteDebt={handleDeleteDebt}
+            />
+          ) : activeView === 'goals' ? (
+            <GoalsView
+              monthKey={monthKey}
+              transactions={transactions}
+              debts={debts}
+              goals={goals}
+              onSaveGoal={handleSaveGoal}
+              onDeleteGoal={handleDeleteGoal}
+              onAdjustGoalSaved={handleAdjustGoalSaved}
             />
           ) : activeView === 'card_statement' ? (
             <CreditCardStatementView
@@ -2339,6 +2496,7 @@ export default function App() {
         isOpen={isTxModalOpen}
         monthKey={monthKey}
         categories={categories}
+        goals={goals}
         editingTransaction={editingTransaction}
         onClose={() => {
           setIsTxModalOpen(false)

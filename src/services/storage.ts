@@ -1,10 +1,12 @@
 import { DEFAULT_CATEGORIES } from '../data/defaultCategories'
 import { SEED_TRANSACTIONS } from '../data/seedTransactions'
-import type { BackupData, Category, CreditCardItem, Transaction } from '../types/finance'
+import type { BackupData, Category, CreditCardItem, Debt, Goal, Transaction } from '../types/finance'
 
 const TRANSACTIONS_KEY = 'swr_financas_transactions_v2'
 const CATEGORIES_KEY = 'swr_financas_categories_v2'
 const CARD_ITEMS_KEY = 'swr_financas_card_items_v1'
+const DEBTS_KEY = 'swr_financas_debts_v1'
+const GOALS_KEY = 'swr_financas_goals_v1'
 const THEME_KEY = 'swr_financas_theme_v1'
 const NOTIFY_KEY = 'swr_financas_web_alerts_v1'
 const AVATAR_KEY = 'swr_financas_avatar_v1'
@@ -54,6 +56,36 @@ export function loadCardItems(): CreditCardItem[] {
 
 export function saveCardItems(items: CreditCardItem[]): void {
   localStorage.setItem(CARD_ITEMS_KEY, JSON.stringify(items))
+}
+
+export function loadDebts(): Debt[] {
+  try {
+    const raw = localStorage.getItem(DEBTS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as Debt[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function saveDebts(debts: Debt[]): void {
+  localStorage.setItem(DEBTS_KEY, JSON.stringify(debts))
+}
+
+export function loadGoals(): Goal[] {
+  try {
+    const raw = localStorage.getItem(GOALS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as Goal[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function saveGoals(goals: Goal[]): void {
+  localStorage.setItem(GOALS_KEY, JSON.stringify(goals))
 }
 
 export function loadTheme(): 'light' | 'dark' {
