@@ -1,4 +1,4 @@
-import { Check, Copy, MessageCircle, Share2, X } from 'lucide-react'
+import { Check, Copy, Mail, MessageCircle, Share2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 export interface ShareMessageModalProps {
@@ -6,6 +6,8 @@ export interface ShareMessageModalProps {
   title?: string
   headline?: string
   recipientName?: string
+  recipientEmail?: string
+  emailSubject?: string
   initialMessage?: string
   onClose: () => void
 }
@@ -18,7 +20,15 @@ function normalizeBrPhone(raw: string): string {
 }
 
 /** Enviar uma mensagem pelo WhatsApp (wa.me), compartilhar ou copiar. Nada é salvo. */
-export function ShareMessageModal({ isOpen, title, headline, initialMessage, onClose }: ShareMessageModalProps) {
+export function ShareMessageModal({
+  isOpen,
+  title,
+  headline,
+  recipientEmail,
+  emailSubject,
+  initialMessage,
+  onClose,
+}: ShareMessageModalProps) {
   const [phone, setPhone] = useState('')
   const [message, setMessage] = useState('')
   const [copied, setCopied] = useState(false)
@@ -113,6 +123,15 @@ export function ShareMessageModal({ isOpen, title, headline, initialMessage, onC
           >
             <MessageCircle className="h-4 w-4" />
             Enviar pelo WhatsApp
+          </a>
+          <a
+            href={`mailto:${encodeURIComponent(recipientEmail || '')}?subject=${encodeURIComponent(
+              emailSubject || title || 'SWR Finanças',
+            )}&body=${encodeURIComponent(message)}`}
+            className="col-span-2 inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-sky-700"
+          >
+            <Mail className="h-4 w-4" />
+            Enviar por E-mail{recipientEmail ? ` (${recipientEmail})` : ''}
           </a>
           {canShare && (
             <button

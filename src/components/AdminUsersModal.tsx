@@ -7,6 +7,8 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  Mail,
+  MessageCircle,
   RefreshCw,
   Send,
   Shield,
@@ -70,6 +72,8 @@ interface ShareState {
   title?: string
   headline?: string
   name?: string
+  email?: string
+  subject?: string
   message?: string
 }
 
@@ -492,24 +496,37 @@ export function AdminUsersModal({
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
               A nova senha já vale imediatamente no SWR Compras (Web, Desktop e Android) e no SWR Finanças.
             </p>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               {passwordDone.user.id !== session.userId && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setShare({
-                      open: true,
-                      title: 'Enviar nova senha',
-                      headline: `Para ${passwordDone.user.fullName || passwordDone.user.email}`,
-                      name: passwordDone.user.fullName,
-                      message: passwordShareMessage(),
-                    })
-                  }
-                  className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-white ${a.btn}`}
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  Enviar nova senha
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShare({
+                        open: true,
+                        title: 'Enviar nova senha',
+                        headline: `Para ${passwordDone.user.fullName || passwordDone.user.email}`,
+                        name: passwordDone.user.fullName,
+                        email: passwordDone.user.email,
+                        subject: `Nova senha de acesso — ${appName}`,
+                        message: passwordShareMessage(),
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-2 text-xs font-bold text-white hover:brightness-95"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    WhatsApp
+                  </button>
+                  <a
+                    href={`mailto:${encodeURIComponent(passwordDone.user.email)}?subject=${encodeURIComponent(
+                      `Nova senha de acesso — ${appName}`,
+                    )}&body=${encodeURIComponent(passwordShareMessage())}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-700"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    E-mail
+                  </a>
+                </>
               )}
               <button
                 type="button"
@@ -840,6 +857,8 @@ export function AdminUsersModal({
           title={share.title}
           headline={share.headline}
           recipientName={share.name}
+          recipientEmail={share.email}
+          emailSubject={share.subject}
           initialMessage={share.message}
           onClose={() => setShare({ open: false })}
         />
