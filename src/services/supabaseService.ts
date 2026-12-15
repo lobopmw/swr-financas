@@ -1,4 +1,4 @@
-import type { Category, CreditCardItem, Debt, Transaction } from '../types/finance'
+import type { Category, CreditCardItem, Debt, Goal, Transaction } from '../types/finance'
 
 export const SUPABASE_URL = 'https://shrfbvhyrjojgnfhjeei.supabase.co'
 export const SUPABASE_PUBLISHABLE_KEY =
@@ -32,6 +32,7 @@ export interface FinanceCloudPayload {
   transactions: Transaction[]
   cardItems?: CreditCardItem[]
   debts?: Debt[]
+  goals?: Goal[]
   avatarDataUrl?: string
 }
 

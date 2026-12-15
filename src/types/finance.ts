@@ -43,6 +43,7 @@ export interface Transaction {
   isCreditCard?: boolean
   cardBrand?: string // Ex: 'VISA', 'Mastercard'
   rolloverNote?: string // Ex: 'Inclui R$ 5.000,00 remanescente da fatura de Dezembro/2026'
+  goalId?: string // Meta vinculada (ex: retirada da reserva de emergência)
   createdAt: string
 }
 
@@ -82,6 +83,29 @@ export interface Debt {
   createdAt: string
 }
 
+export type GoalKind =
+  | 'reserva_emergencia'
+  | 'quitar_dividas'
+  | 'viagem'
+  | 'investir'
+  | 'imovel'
+  | 'outros'
+
+export interface Goal {
+  id: string
+  name: string
+  kind: GoalKind
+  /** Valor-alvo em centavos inteiros. */
+  targetCents: number
+  /** Valor já guardado em centavos inteiros. */
+  savedCents: number
+  /** Prazo desejado no formato YYYY-MM (opcional). */
+  deadlineMonth?: string
+  /** Se verdadeiro, exibe alerta de proteção ao lançar saída vinculada à meta. */
+  protected: boolean
+  createdAt: string
+}
+
 export interface BackupData {
   version: number
   exportedAt: string
@@ -89,4 +113,5 @@ export interface BackupData {
   transactions: Transaction[]
   cardItems?: CreditCardItem[]
   debts?: Debt[]
+  goals?: Goal[]
 }

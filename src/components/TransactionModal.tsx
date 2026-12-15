@@ -1,12 +1,13 @@
-import { X } from 'lucide-react'
+import { AlertTriangle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { Category, Transaction, TransactionStatus, TransactionType } from '../types/finance'
+import type { Category, Goal, Transaction, TransactionStatus, TransactionType } from '../types/finance'
 import { defaultDateForMonth } from '../utils/format'
 
 interface TransactionModalProps {
   isOpen: boolean
   monthKey: string
   categories: Category[]
+  goals?: Goal[]
   editingTransaction: Transaction | null
   onClose: () => void
   onSave: (data: Omit<Transaction, 'id' | 'createdAt'>, editingId?: string) => void
@@ -16,6 +17,7 @@ export function TransactionModal({
   isOpen,
   monthKey,
   categories,
+  goals = [],
   editingTransaction,
   onClose,
   onSave,
@@ -30,6 +32,8 @@ export function TransactionModal({
   const [isFixed, setIsFixed] = useState(false)
   const [isCreditCard, setIsCreditCard] = useState(false)
   const [cardBrand, setCardBrand] = useState('VISA')
+  const [goalId, setGoalId] = useState('')
+  const [confirmGoalWithdrawal, setConfirmGoalWithdrawal] = useState(false)
   const [error, setError] = useState('')
 
   const availableCategories = categories.filter((c) => c.type === type && c.active)
@@ -48,6 +52,8 @@ export function TransactionModal({
       setIsFixed(editingTransaction.isFixed)
       setIsCreditCard(Boolean(editingTransaction.isCreditCard))
       setCardBrand(editingTransaction.cardBrand ?? 'VISA')
+      setGoalId(editingTransaction.goalId ?? '')
+      setConfirmGoalWithdrawal(Boolean(editingTransaction.goalId))
     } else {
       setType('expense')
       setAmountInput('')
@@ -60,6 +66,8 @@ export function TransactionModal({
       setIsFixed(false)
       setIsCreditCard(false)
       setCardBrand('VISA')
+      setGoalId('')
+      setConfirmGoalWithdrawal(false)
     }
     setError('')
   }, [isOpen, editingTransaction, monthKey, categories])
@@ -95,6 +103,11 @@ export function TransactionModal({
       setError('Selecione uma categoria.')
       return
     }
+    const linkedGoal = type === 'expense' && goalId ? goals.find((g) => g.id === goalId) : undefined
+    if (linkedGoal?.protected && !confirmGoalWithdrawal) {
+      setError(`Confirme o aviso de proteção para retirar da meta "${linkedGoal.name}".`)
+      return
+    }
 
     onSave(
       {
@@ -111,6 +124,7 @@ export function TransactionModal({
         paidAt: status === 'paid' ? editingTransaction?.paidAt ?? date : undefined,
         paidAmount: status === 'paid' ? undefined : editingTransaction?.paidAmount,
         rolloverNote: editingTransaction?.rolloverNote,
+        goalId: type === 'expense' && goalId ? goalId : undefined,
       },
       editingTransaction?.id,
     )
@@ -276,6 +290,58 @@ export function TransactionModal({
                   className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold uppercase text-slate-800 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
               )}
+            </div>
+          )}
+
+          {type === 'expense' && goals.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-slate-200 px-3.5 py-2.5 dark:border-slate-800">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Vincular retirada a uma meta (opcional)
+              </label>
+              <select
+                value={goalId}
+                onChange={(e) => {
+                  setGoalId(e.target.value)
+                  setConfirmGoalWithdrawal(false)
+                  setError('')
+                }}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              >
+                <option value="">Nenhuma meta</option>
+                {goals.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name} {g.protected ? '(Protegida)' : ''}
+                  </option>
+                ))}
+              </select>
+
+              {(() => {
+                const sel = goals.find((g) => g.id === goalId)
+                if (!sel?.protected) return null
+                return (
+                  <div className="rounded-lg border border-amber-400/50 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+                    <p className="flex items-center gap-1.5 font-bold">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                      Alerta de proteção: "{sel.name}"
+                    </p>
+                    <p className="mt-0.5 text-[11px] opacity-90">
+                      Esta saída usará dinheiro guardado nesta meta protegida.
+                    </p>
+                    <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={confirmGoalWithdrawal}
+                        onChange={(e) => {
+                          setConfirmGoalWithdrawal(e.target.checked)
+                          setError('')
+                        }}
+                        className="rounded text-amber-600 focus:ring-amber-500"
+                      />
+                      Confirmo que esta retirada é realmente necessária
+                    </label>
+                  </div>
+                )
+              })()}
             </div>
           )}
 
