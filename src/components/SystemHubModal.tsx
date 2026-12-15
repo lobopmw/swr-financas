@@ -99,7 +99,7 @@ export function SystemHubModal({
               <button
                 type="button"
                 onClick={runAndClose(onOpenCategories)}
-                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-blue-400 hover:bg-white dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-200 dark:hover:border-blue-500/50"
+                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-blue-400 hover:bg-white dark:hover:bg-[#131f38] dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-200 dark:hover:border-blue-500/50"
               >
                 <FolderCog className="h-4 w-4 text-blue-500" />
                 Categorias
@@ -108,7 +108,7 @@ export function SystemHubModal({
               <button
                 type="button"
                 onClick={runAndClose(onOpenAiSettings)}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-indigo-400 hover:bg-white dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-200 dark:hover:border-indigo-500/50"
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-indigo-400 hover:bg-white dark:hover:bg-[#131f38] dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-200 dark:hover:border-indigo-500/50"
               >
                 <span className="flex items-center gap-2.5">
                   <Settings className="h-4 w-4 text-indigo-400" />
@@ -125,7 +125,7 @@ export function SystemHubModal({
                 <button
                   type="button"
                   onClick={runAndClose(onOpenAdminUsers)}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-teal-400 hover:bg-white dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-200 dark:hover:border-teal-500/50 sm:col-span-2"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-teal-400 hover:bg-white dark:hover:bg-[#131f38] dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-200 dark:hover:border-teal-500/50 sm:col-span-2"
                 >
                   <span className="flex items-center gap-2.5">
                     <Shield className="h-4 w-4 text-teal-500" />
@@ -150,7 +150,7 @@ export function SystemHubModal({
               <button
                 type="button"
                 onClick={runAndClose(onOpenImport)}
-                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-indigo-400 hover:bg-white dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-200 dark:hover:border-indigo-500/50"
+                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-indigo-400 hover:bg-white dark:hover:bg-[#131f38] dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-200 dark:hover:border-indigo-500/50"
               >
                 <FileUp className="h-4 w-4 text-indigo-400" />
                 Importar Extrato / PDF
@@ -159,7 +159,7 @@ export function SystemHubModal({
               <button
                 type="button"
                 onClick={runAndClose(onProjectFixed12)}
-                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-teal-700 transition hover:border-teal-400 hover:bg-white dark:border-slate-800 dark:bg-[#090f1d] dark:text-teal-300 dark:hover:border-teal-500/50"
+                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-teal-700 transition hover:border-teal-400 hover:bg-white dark:hover:bg-[#131f38] dark:border-slate-800 dark:bg-[#090f1d] dark:text-teal-300 dark:hover:border-teal-500/50"
               >
                 <Copy className="h-4 w-4" />
                 Projetar fixos (12 meses)
@@ -169,7 +169,7 @@ export function SystemHubModal({
                 <button
                   type="button"
                   onClick={runAndClose(onCopyPreviousFixed)}
-                  className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-teal-700 transition hover:border-teal-400 hover:bg-white dark:border-slate-800 dark:bg-[#090f1d] dark:text-teal-300 dark:hover:border-teal-500/50 sm:col-span-2"
+                  className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-teal-700 transition hover:border-teal-400 hover:bg-white dark:hover:bg-[#131f38] dark:border-slate-800 dark:bg-[#090f1d] dark:text-teal-300 dark:hover:border-teal-500/50 sm:col-span-2"
                 >
                   <Copy className="h-4 w-4" />
                   Copiar fixos do mês anterior
@@ -188,7 +188,7 @@ export function SystemHubModal({
                 type="button"
                 disabled={!hasMonthTransactions}
                 onClick={runAndClose(onExportCsv)}
-                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:bg-white disabled:opacity-40 dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-300"
+                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:bg-white dark:hover:bg-[#131f38] disabled:opacity-40 dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-300"
               >
                 <Download className="h-4 w-4 text-slate-400" />
                 Exportar CSV do mês
@@ -197,7 +197,7 @@ export function SystemHubModal({
               <button
                 type="button"
                 onClick={runAndClose(onExportJson)}
-                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:bg-white dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-300"
+                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:bg-white dark:hover:bg-[#131f38] dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-300"
               >
                 <Download className="h-4 w-4 text-slate-400" />
                 Baixar backup JSON
@@ -206,7 +206,7 @@ export function SystemHubModal({
               <button
                 type="button"
                 onClick={runAndClose(onRestoreBackup)}
-                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:bg-white dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-300"
+                className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:bg-white dark:hover:bg-[#131f38] dark:border-slate-800 dark:bg-[#090f1d] dark:text-slate-300"
               >
                 <Upload className="h-4 w-4 text-slate-400" />
                 Restaurar backup
