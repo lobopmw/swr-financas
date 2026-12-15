@@ -22,6 +22,7 @@ export interface FinanceSnapshot {
   categories: Array<{ id: string } & Record<string, unknown>>
   transactions: Array<{ id: string } & Record<string, unknown>>
   cardItems?: Array<{ id: string } & Record<string, unknown>>
+  debts?: Array<{ id: string } & Record<string, unknown>>
   avatarDataUrl?: string
 }
 
@@ -97,6 +98,7 @@ function normalize(snap: FinanceSnapshot | null | undefined) {
     categories: Array.isArray(snap.categories) ? snap.categories : [],
     transactions: Array.isArray(snap.transactions) ? snap.transactions : [],
     cardItems: Array.isArray(snap.cardItems) ? snap.cardItems : [],
+    debts: Array.isArray(snap.debts) ? snap.debts : [],
     avatar: snap.avatarDataUrl || '',
   }
 }
@@ -111,13 +113,14 @@ export function financeFingerprint(snap: FinanceSnapshot | null | undefined): st
     c: sorted(n.categories),
     t: sorted(n.transactions),
     i: sorted(n.cardItems),
+    d: sorted(n.debts),
     a: n.avatar,
   })
 }
 
 export function isEmptyFinanceSnapshot(snap: FinanceSnapshot | null | undefined): boolean {
   const n = normalize(snap)
-  return !n || (n.transactions.length === 0 && n.cardItems.length === 0)
+  return !n || (n.transactions.length === 0 && n.cardItems.length === 0 && n.debts.length === 0)
 }
 
 export interface FinanceMergeResult {
@@ -146,6 +149,7 @@ export function mergeFinanceSnapshots(
     categories: merge3(nb?.categories ?? null, nl.categories, nr.categories),
     transactions: merge3(nb?.transactions ?? null, nl.transactions, nr.transactions),
     cardItems: merge3(nb?.cardItems ?? null, nl.cardItems, nr.cardItems),
+    debts: merge3(nb?.debts ?? null, nl.debts, nr.debts),
     avatarDataUrl: avatar || undefined,
   }
   // Categorias nunca ficam vazias (o app precisa delas para lançar).

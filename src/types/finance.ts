@@ -58,10 +58,35 @@ export interface CreditCardItem {
   createdAt: string
 }
 
+export type DebtType =
+  | 'rotativo_cartao'
+  | 'cheque_especial'
+  | 'emprestimo'
+  | 'financiamento'
+  | 'outros'
+
+export interface Debt {
+  id: string
+  name: string
+  type: DebtType
+  /** Saldo devedor em centavos inteiros. */
+  balanceCents: number
+  /** Taxa de juros nominal ao mês em basis points inteiros (ex: 13,76% = 1376). */
+  monthlyRateBps: number
+  /** CET ao ano em basis points inteiros (ex: 501,23% = 50123), opcional. */
+  cetAnnualBps?: number
+  /** Pagamento mínimo mensal em centavos inteiros. */
+  minimumPaymentCents: number
+  /** Dia do vencimento (1 a 31). */
+  dueDay: number
+  createdAt: string
+}
+
 export interface BackupData {
   version: number
   exportedAt: string
   categories: Category[]
   transactions: Transaction[]
   cardItems?: CreditCardItem[]
+  debts?: Debt[]
 }

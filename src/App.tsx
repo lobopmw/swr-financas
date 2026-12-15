@@ -14,6 +14,7 @@ import {
   EyeOff,
   FileUp,
   FolderCog,
+  Landmark,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -45,6 +46,7 @@ import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
 import { CreditCardStatementView } from './components/CreditCardStatementView'
+import { DebtsView } from './components/DebtsView'
 import { DueAlertsDrawer } from './components/DueAlertsBanner'
 import { HiddenExpensesView } from './components/HiddenExpensesView'
 import { PayTransactionModal, type PayConfirmPayload } from './components/PayTransactionModal'
@@ -69,6 +71,7 @@ import {
   loadAvatar,
   loadCardItems,
   loadCategories,
+  loadDebts,
   loadTheme,
   loadTransactions,
   loadWebAlertsEnabled,
@@ -76,6 +79,7 @@ import {
   saveAvatar,
   saveCardItems,
   saveCategories,
+  saveDebts,
   saveTheme,
   saveTransactions,
   saveWebAlertsEnabled,
@@ -100,7 +104,7 @@ import {
   type FinanceSnapshot,
   type FinanceSyncIO,
 } from './services/financeSync'
-import type { Category, CreditCardItem, Transaction, TransactionType } from './types/finance'
+import type { Category, CreditCardItem, Debt, Transaction, TransactionType } from './types/finance'
 import {
   formatCurrency,
   formatMonthLabel,
@@ -134,7 +138,7 @@ export default function App() {
   const [isInstallOpen, setIsInstallOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [importDefaultDest, setImportDefaultDest] = useState<ImportDestination>('credit_card')
-  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar' | 'hidden_expenses'>('dashboard')
+  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar' | 'hidden_expenses' | 'debts'>('dashboard')
   const [showCardAddForm, setShowCardAddForm] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false)
@@ -150,6 +154,7 @@ export default function App() {
   const [categories, setCategories] = useState<Category[]>(loadCategories)
   const [transactions, setTransactions] = useState<Transaction[]>(loadTransactions)
   const [cardItems, setCardItems] = useState<CreditCardItem[]>(loadCardItems)
+  const [debts, setDebts] = useState<Debt[]>(loadDebts)
   const [theme, setTheme] = useState<'light' | 'dark'>(loadTheme)
   const [webAlertsEnabled, setWebAlertsEnabled] = useState<boolean>(loadWebAlertsEnabled)
   const [notificationPermission, setNotificationPermission] = useState<
@@ -231,6 +236,7 @@ export default function App() {
     categories,
     transactions,
     cardItems,
+    debts,
     avatarDataUrl: avatarDataUrl || undefined,
   })
   localSnapRef.current = {
@@ -239,6 +245,7 @@ export default function App() {
     categories,
     transactions,
     cardItems,
+    debts,
     avatarDataUrl: avatarDataUrl || undefined,
   }
   const syncRunningRef = useRef(false)
@@ -269,6 +276,7 @@ export default function App() {
         setCategories(next.categories)
         setTransactions(next.transactions)
         setCardItems(Array.isArray(next.cardItems) ? next.cardItems : [])
+        setDebts(Array.isArray(next.debts) ? next.debts : [])
         setAvatarDataUrl(next.avatarDataUrl ?? '')
         return true
       },
@@ -329,6 +337,30 @@ export default function App() {
   }, [avatarDataUrl])
 
   useEffect(() => {
+    saveDebts(debts)
+  }, [debts])
+
+  function handleSaveDebt(data: Omit<Debt, 'id' | 'createdAt'>, editingId?: string) {
+    if (editingId) {
+      setDebts((prev) => prev.map((d) => (d.id === editingId ? { ...d, ...data } : d)))
+      showToast('Dívida atualizada.')
+    } else {
+      const created: Debt = {
+        ...data,
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+      }
+      setDebts((prev) => [created, ...prev])
+      showToast('Dívida cadastrada.')
+    }
+  }
+
+  function handleDeleteDebt(id: string) {
+    setDebts((prev) => prev.filter((d) => d.id !== id))
+    showToast('Dívida removida.')
+  }
+
+  useEffect(() => {
     saveCardItems(cardItems)
   }, [cardItems])
 
@@ -337,7 +369,7 @@ export default function App() {
     if (!isAuthorized || !initialCloudPullDoneRef.current) return
     const timer = window.setTimeout(() => void runCloudSync(), 1200)
     return () => window.clearTimeout(timer)
-  }, [categories, transactions, avatarDataUrl, cardItems, isAuthorized, runCloudSync])
+  }, [categories, transactions, avatarDataUrl, cardItems, debts, isAuthorized, runCloudSync])
 
   useEffect(() => {
     saveWebAlertsEnabled(webAlertsEnabled)
@@ -1488,6 +1520,22 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setActiveView('debts')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+                activeView === 'debts'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <Landmark className="h-4 w-4 text-rose-500" />
+              Quitação de Dívidas
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setIsAlertsDrawerOpen(true)
                 setIsMobileMenuOpen(false)
               }}
@@ -1912,7 +1960,7 @@ export default function App() {
               <div className="space-y-3">
                 <div className="hidden md:block">
                   <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-                    {activeView === 'card_statement' ? 'Fatura do Cartão' : activeView === 'budgets' ? 'Orçamentos' : activeView === 'calendar' ? 'Calendário de vencimentos' : activeView === 'hidden_expenses' ? 'Gastos Ocultos' : 'Painel financeiro'}
+                    {activeView === 'card_statement' ? 'Fatura do Cartão' : activeView === 'budgets' ? 'Orçamentos' : activeView === 'calendar' ? 'Calendário de vencimentos' : activeView === 'hidden_expenses' ? 'Gastos Ocultos' : activeView === 'debts' ? 'Quitação de Dívidas' : 'Painel financeiro'}
                   </h1>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
                     Olá, <strong className="text-slate-700 dark:text-slate-200">{firstName}</strong> ·{' '}
@@ -2100,6 +2148,13 @@ export default function App() {
               transactions={transactions}
               cardItems={cardItems}
               categories={categories}
+            />
+          ) : activeView === 'debts' ? (
+            <DebtsView
+              monthKey={monthKey}
+              debts={debts}
+              onSaveDebt={handleSaveDebt}
+              onDeleteDebt={handleDeleteDebt}
             />
           ) : activeView === 'card_statement' ? (
             <CreditCardStatementView
