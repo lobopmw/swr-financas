@@ -11,6 +11,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  EyeOff,
   FileUp,
   FolderCog,
   LayoutDashboard,
@@ -45,6 +46,7 @@ import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
 import { CreditCardStatementView } from './components/CreditCardStatementView'
 import { DueAlertsDrawer } from './components/DueAlertsBanner'
+import { HiddenExpensesView } from './components/HiddenExpensesView'
 import { PayTransactionModal, type PayConfirmPayload } from './components/PayTransactionModal'
 import { ProfileModal } from './components/ProfileModal'
 import { SettingsModal } from './components/SettingsModal'
@@ -132,7 +134,7 @@ export default function App() {
   const [isInstallOpen, setIsInstallOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [importDefaultDest, setImportDefaultDest] = useState<ImportDestination>('credit_card')
-  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar'>('dashboard')
+  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar' | 'hidden_expenses'>('dashboard')
   const [showCardAddForm, setShowCardAddForm] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false)
@@ -1470,6 +1472,22 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setActiveView('hidden_expenses')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+                activeView === 'hidden_expenses'
+                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <EyeOff className="h-4 w-4 text-violet-500" />
+              Gastos Ocultos
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setIsAlertsDrawerOpen(true)
                 setIsMobileMenuOpen(false)
               }}
@@ -1894,7 +1912,7 @@ export default function App() {
               <div className="space-y-3">
                 <div className="hidden md:block">
                   <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-                    {activeView === 'card_statement' ? 'Fatura do Cartão' : activeView === 'budgets' ? 'Orçamentos' : activeView === 'calendar' ? 'Calendário de vencimentos' : 'Painel financeiro'}
+                    {activeView === 'card_statement' ? 'Fatura do Cartão' : activeView === 'budgets' ? 'Orçamentos' : activeView === 'calendar' ? 'Calendário de vencimentos' : activeView === 'hidden_expenses' ? 'Gastos Ocultos' : 'Painel financeiro'}
                   </h1>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
                     Olá, <strong className="text-slate-700 dark:text-slate-200">{firstName}</strong> ·{' '}
@@ -2075,6 +2093,13 @@ export default function App() {
               categories={categories}
               monthKey={monthKey}
               onPay={(tx) => setPayingTransaction(tx)}
+            />
+          ) : activeView === 'hidden_expenses' ? (
+            <HiddenExpensesView
+              monthKey={monthKey}
+              transactions={transactions}
+              cardItems={cardItems}
+              categories={categories}
             />
           ) : activeView === 'card_statement' ? (
             <CreditCardStatementView
