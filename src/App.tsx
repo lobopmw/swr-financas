@@ -28,7 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminUsersModal } from './components/AdminUsersModal'
 import { usePendingUsers } from './hooks/usePendingUsers'
 import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAssistantDrawer'
-import { AppsAndUpdatesModal } from './components/AppsAndUpdatesModal'
+import { AppsAndUpdatesView } from './components/AppsAndUpdatesView'
 import { AuthGateScreen } from './components/AuthGateScreen'
 import { BudgetMiniCard, BudgetsView } from './components/BudgetsView'
 import { CalendarView } from './components/CalendarView'
@@ -50,7 +50,7 @@ import { SummaryCards } from './components/SummaryCards'
 import { InstallAppModal, InstallHint, PwaStatusBanners, type PwaAccent } from './pwa/PwaUi'
 import { useUpdateAvailable } from './pwa/pwa'
 import { SwrLogo } from './components/SwrLogo'
-import { SystemHubModal } from './components/SystemHubModal'
+import { SystemHubView } from './components/SystemHubView'
 import { VIEW_THEMES, type ActiveViewId } from './theme/viewThemes'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
@@ -139,8 +139,6 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveViewId>('dashboard')
   const [showCardAddForm, setShowCardAddForm] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const [isAppsModalOpen, setIsAppsModalOpen] = useState(false)
-  const [isSystemHubOpen, setIsSystemHubOpen] = useState(false)
   const pwaUpdate = useUpdateAvailable()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [avatarDataUrl, setAvatarDataUrl] = useState<string>(loadAvatar)
@@ -1685,18 +1683,31 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Utilitários compactos: apenas 2 botões limpos (sem menus aninhados) */}
+        {/* Utilitários compactos: páginas dedicadas com paleta própria */}
         <div className="space-y-1 border-t border-slate-200/70 pt-2.5 dark:border-slate-800/70">
           <button
             type="button"
             onClick={() => {
-              setIsAppsModalOpen(true)
+              setActiveView('apps')
               setIsMobileMenuOpen(false)
+              window.scrollTo({ top: 0 })
             }}
-            className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+              activeView === 'apps'
+                ? VIEW_THEMES.apps.navActiveClass
+                : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+            }`}
           >
             <span className="flex items-center gap-2.5">
-              <Smartphone className="h-4 w-4 text-teal-500" />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                  activeView === 'apps'
+                    ? VIEW_THEMES.apps.navIconActiveClass
+                    : VIEW_THEMES.apps.navIconIdleClass
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+              </span>
               Apps & Atualização
             </span>
             {pwaUpdate.available && (
@@ -1709,13 +1720,26 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
-              setIsSystemHubOpen(true)
+              setActiveView('settings')
               setIsMobileMenuOpen(false)
+              window.scrollTo({ top: 0 })
             }}
-            className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
+            className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
+              activeView === 'settings'
+                ? VIEW_THEMES.settings.navActiveClass
+                : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+            }`}
           >
             <span className="flex items-center gap-2.5">
-              <Settings className="h-4 w-4 text-slate-400" />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                  activeView === 'settings'
+                    ? VIEW_THEMES.settings.navIconActiveClass
+                    : VIEW_THEMES.settings.navIconIdleClass
+                }`}
+              >
+                <Settings className="h-3.5 w-3.5" />
+              </span>
               Configurações & Dados
             </span>
             {pendingUsersCount > 0 && (
@@ -1903,6 +1927,10 @@ export default function App() {
                       <Landmark className="h-6 w-6" />
                     ) : activeView === 'goals' ? (
                       <Target className="h-6 w-6" />
+                    ) : activeView === 'apps' ? (
+                      <Smartphone className="h-6 w-6" />
+                    ) : activeView === 'settings' ? (
+                      <Settings className="h-6 w-6" />
                     ) : (
                       <LayoutDashboard className="h-6 w-6" />
                     )}
@@ -1915,7 +1943,11 @@ export default function App() {
                       Olá, <strong className="text-slate-700 dark:text-slate-200">{firstName}</strong> ·{' '}
                       {activeView === 'card_statement'
                         ? `${monthCardItems.length} ${monthCardItems.length === 1 ? 'compra detalhada' : 'compras detalhadas'} em ${formatMonthLabel(monthKey)}`
-                        : `${monthTransactions.length} ${monthTransactions.length === 1 ? 'lançamento' : 'lançamentos'} em ${formatMonthLabel(monthKey)}`}
+                        : activeView === 'apps'
+                          ? 'Atualize o sistema ou baixe o aplicativo Android'
+                          : activeView === 'settings'
+                            ? 'Categorias, IA, usuários, importação e backup em um só lugar'
+                            : `${monthTransactions.length} ${monthTransactions.length === 1 ? 'lançamento' : 'lançamentos'} em ${formatMonthLabel(monthKey)}`}
                     </p>
                   </div>
                 </div>
@@ -2115,6 +2147,29 @@ export default function App() {
               onSaveGoal={handleSaveGoal}
               onDeleteGoal={handleDeleteGoal}
               onAdjustGoalSaved={handleAdjustGoalSaved}
+            />
+          ) : activeView === 'apps' ? (
+            <AppsAndUpdatesView onOpenInstallPwa={() => setIsInstallOpen(true)} />
+          ) : activeView === 'settings' ? (
+            <SystemHubView
+              isAdmin={isAdmin}
+              pendingUsersCount={pendingUsersCount}
+              hasGeminiKey={hasGeminiKey}
+              hasMonthTransactions={monthTransactions.length > 0}
+              hasPreviousFixed={previousFixedTransactions.length > 0}
+              onOpenImport={() => {
+                setImportDefaultDest('credit_card')
+                setIsImportModalOpen(true)
+              }}
+              onOpenCategories={() => setIsCatModalOpen(true)}
+              onOpenAiSettings={() => setIsSettingsOpen(true)}
+              onOpenAdminUsers={() => setIsAdminModalOpen(true)}
+              onProjectFixed12={handleProjectAllFixedFor12Months}
+              onCopyPreviousFixed={handleCopyFixedFromPreviousMonth}
+              onExportCsv={() => exportMonthCsv(monthKey, monthTransactions, categories)}
+              onExportJson={() => exportBackupJson(categories, transactions, cardItems)}
+              onRestoreBackup={() => fileInputRef.current?.click()}
+              onPurgeOldMonths={handlePurgeBeforeDecember2026}
             />
           ) : activeView === 'card_statement' ? (
             <CreditCardStatementView
@@ -2461,34 +2516,6 @@ export default function App() {
         accent={PWA_ACCENT}
       />
 
-      <AppsAndUpdatesModal
-        isOpen={isAppsModalOpen}
-        onClose={() => setIsAppsModalOpen(false)}
-        onOpenInstallPwa={() => setIsInstallOpen(true)}
-      />
-
-      <SystemHubModal
-        isOpen={isSystemHubOpen}
-        isAdmin={isAdmin}
-        pendingUsersCount={pendingUsersCount}
-        hasGeminiKey={hasGeminiKey}
-        hasMonthTransactions={monthTransactions.length > 0}
-        hasPreviousFixed={previousFixedTransactions.length > 0}
-        onClose={() => setIsSystemHubOpen(false)}
-        onOpenImport={() => {
-          setImportDefaultDest('credit_card')
-          setIsImportModalOpen(true)
-        }}
-        onOpenCategories={() => setIsCatModalOpen(true)}
-        onOpenAiSettings={() => setIsSettingsOpen(true)}
-        onOpenAdminUsers={() => setIsAdminModalOpen(true)}
-        onProjectFixed12={handleProjectAllFixedFor12Months}
-        onCopyPreviousFixed={handleCopyFixedFromPreviousMonth}
-        onExportCsv={() => exportMonthCsv(monthKey, monthTransactions, categories)}
-        onExportJson={() => exportBackupJson(categories, transactions, cardItems)}
-        onRestoreBackup={() => fileInputRef.current?.click()}
-        onPurgeOldMonths={handlePurgeBeforeDecember2026}
-      />
       <InstallHint appName="SWR Finanças" url={FIN_URL} accent={PWA_ACCENT} storageKey="swr_financas_install_hint_v1" />
       <PwaStatusBanners accent={PWA_ACCENT} />
 
