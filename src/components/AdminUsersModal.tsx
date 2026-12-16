@@ -494,7 +494,7 @@ export function AdminUsersModal({
                 : `Senha de ${passwordDone.user.fullName || passwordDone.user.email} alterada!`}
             </p>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-              A nova senha já vale imediatamente no SWR Compras (Web, Desktop e Android) e no SWR Finanças.
+              A nova senha já vale imediatamente no SWR Finanças (Web, Desktop e Android).
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {passwordDone.user.id !== session.userId && (

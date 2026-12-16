@@ -146,7 +146,7 @@ export function AuthGateScreen({
               </h1>
               <p className="mt-1 text-xs text-slate-400">
                 {mode === 'login'
-                  ? 'Use as mesmas credenciais do SWR Compras (Supabase)'
+                  ? 'Acesse com seu e-mail e senha cadastrados'
                   : 'Novas contas passam por aprovação manual do administrador'}
               </p>
             </div>

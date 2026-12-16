@@ -2434,7 +2434,7 @@ export default function App() {
             appName="SWR Finanças"
             appUrl="https://financas.swrdev.com.br/"
             accent="teal"
-            subtitle="Compartilhado com o SWR Compras"
+            subtitle="Aprovações e acessos do SWR Finanças"
             approvedMessage={(name) =>
               `Oi${name.trim() ? `, ${name.trim().split(/\s+/)[0]}` : ''}! Seu acesso ao SWR Finanças foi liberado. Entre em: https://financas.swrdev.com.br/\n\nPara instalar no celular (iPhone ou Android): https://financas.swrdev.com.br/app/`
             }
