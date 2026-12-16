@@ -103,7 +103,16 @@ export function SmartImportModal({
 
   const hasApiKey = isAiAvailable()
   const selectedRows = rows.filter((r) => r.selected)
-  const hasSummaryMeta = Boolean(destination === 'credit_card' && detectedMeta?.invoiceTotal)
+  const hasSummaryMeta = Boolean(
+    destination === 'credit_card' &&
+      detectedMeta &&
+      (detectedMeta.invoiceTotal ||
+        detectedMeta.overdueAmount ||
+        detectedMeta.singlePurchasesTotal ||
+        detectedMeta.installmentPurchasesTotal ||
+        detectedMeta.installmentInvoicesTotal ||
+        detectedMeta.nextInvoicesTotal),
+  )
   const canConfirm = selectedRows.length > 0 || hasSummaryMeta
   const hasExtractedResult = rows.length > 0 || hasSummaryMeta
 

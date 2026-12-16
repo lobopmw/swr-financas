@@ -160,19 +160,86 @@ export async function extractTransactionsFromDocument(
           type: 'OBJECT',
           nullable: true,
           properties: {
-            invoiceTotal: { type: 'NUMBER', nullable: true },
-            dueDate: { type: 'STRING', nullable: true },
-            cardName: { type: 'STRING', nullable: true },
-            cardBrand: { type: 'STRING', nullable: true },
-            isOpenInvoice: { type: 'BOOLEAN', nullable: true },
-            bestPurchaseDay: { type: 'STRING', nullable: true },
-            overdueAmount: { type: 'NUMBER', nullable: true },
-            singlePurchasesTotal: { type: 'NUMBER', nullable: true },
-            installmentPurchasesTotal: { type: 'NUMBER', nullable: true },
-            installmentInvoicesTotal: { type: 'NUMBER', nullable: true },
-            creditsAndPayments: { type: 'NUMBER', nullable: true },
-            nextInvoicesTotal: { type: 'NUMBER', nullable: true },
+            isOpenInvoice: {
+              type: 'BOOLEAN',
+              nullable: true,
+              description:
+                'true se aparecer "Fatura aberta" ou for print de aplicativo do banco com Resumo da fatura; false se for PDF completo de fatura fechada',
+            },
+            invoiceTotal: {
+              type: 'NUMBER',
+              nullable: true,
+              description:
+                'Valor total principal da fatura ("Fatura aberta", "Fatura atual" ou "Total da fatura"), em reais positivo, ex: 14759.17',
+            },
+            dueDate: {
+              type: 'STRING',
+              nullable: true,
+              description:
+                'Data de "Vencimento" convertida para YYYY-MM-DD (ex: 11/01/2027 -> "2027-01-11")',
+            },
+            bestPurchaseDay: {
+              type: 'STRING',
+              nullable: true,
+              description:
+                'Data de "Melhor dia de compra" convertida para YYYY-MM-DD (ex: 30/12/2026 -> "2026-12-30")',
+            },
+            cardName: {
+              type: 'STRING',
+              nullable: true,
+              description: 'Nome do banco ou cartão (ex: "Banco do Brasil")',
+            },
+            cardBrand: {
+              type: 'STRING',
+              nullable: true,
+              description: 'Bandeira do cartão (ex: "VISA", "MASTERCARD") ou null',
+            },
+            overdueAmount: {
+              type: 'NUMBER',
+              nullable: true,
+              description: 'Valor da linha "Fatura atrasada" ou saldo anterior em aberto (positivo)',
+            },
+            singlePurchasesTotal: {
+              type: 'NUMBER',
+              nullable: true,
+              description: 'Valor da linha "Compras à vista" (positivo)',
+            },
+            installmentPurchasesTotal: {
+              type: 'NUMBER',
+              nullable: true,
+              description: 'Valor da linha "Compras parceladas" (positivo)',
+            },
+            installmentInvoicesTotal: {
+              type: 'NUMBER',
+              nullable: true,
+              description: 'Valor da linha "Faturas parceladas" (positivo)',
+            },
+            creditsAndPayments: {
+              type: 'NUMBER',
+              nullable: true,
+              description:
+                'Valor da linha "Créditos e pagamentos" (número negativo quando houver sinal "-", ex: -400.00)',
+            },
+            nextInvoicesTotal: {
+              type: 'NUMBER',
+              nullable: true,
+              description: 'Valor da linha "Próximas faturas" (positivo)',
+            },
           },
+          required: [
+            'isOpenInvoice',
+            'invoiceTotal',
+            'dueDate',
+            'bestPurchaseDay',
+            'cardName',
+            'cardBrand',
+            'overdueAmount',
+            'singlePurchasesTotal',
+            'installmentPurchasesTotal',
+            'installmentInvoicesTotal',
+            'creditsAndPayments',
+            'nextInvoicesTotal',
+          ],
         },
         items: {
           type: 'ARRAY',
@@ -251,7 +318,7 @@ export async function extractTransactionsFromDocument(
     typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null
 
   const rawMeta = parsed?.statementMeta
-  const statementMeta: StatementMeta | null =
+  let statementMeta: StatementMeta | null =
     rawMeta && typeof rawMeta === 'object'
       ? {
           invoiceTotal: posNum(rawMeta.invoiceTotal),
@@ -274,6 +341,22 @@ export async function extractTransactionsFromDocument(
           nextInvoicesTotal: posNum(rawMeta.nextInvoicesTotal),
         }
       : null
+
+  // Fallback determinístico: se a IA extraiu o breakdown do resumo mas omitiu o invoiceTotal, calcula pela soma
+  if (statementMeta && !statementMeta.invoiceTotal) {
+    const computed =
+      (statementMeta.overdueAmount ?? 0) +
+      (statementMeta.singlePurchasesTotal ?? 0) +
+      (statementMeta.installmentPurchasesTotal ?? 0) +
+      (statementMeta.installmentInvoicesTotal ?? 0) +
+      (statementMeta.creditsAndPayments ?? 0)
+    if (computed > 0) {
+      statementMeta = {
+        ...statementMeta,
+        invoiceTotal: Math.round(computed * 100) / 100,
+      }
+    }
+  }
 
   return { items, statementMeta }
 }
