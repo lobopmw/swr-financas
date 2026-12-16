@@ -262,19 +262,42 @@ export function CreditCardStatementView({
               )}
             </div>
 
-            <h2 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-              {cardName}
-            </h2>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-8">
+              <div>
+                <h2 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                  {cardName}
+                </h2>
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
+                  {(cardTransaction?.date || cardSummary?.dueDate) && (
+                    <span>
+                      Vencimento:{' '}
+                      <strong className="text-white">
+                        {(cardTransaction?.date || cardSummary?.dueDate || '')
+                          .split('-')
+                          .reverse()
+                          .join('/')}
+                      </strong>
+                    </span>
+                  )}
+                  <span>
+                    Itens detalhados ({items.length}):{' '}
+                    <strong className="text-teal-300 tabular-nums">{formatCurrency(stats.total)}</strong>
+                  </span>
+                </div>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-300">
-              <span>
-                {cardTransaction?.status === 'paid' ? 'Pago no Painel:' : 'Fatura no Painel:'}{' '}
-                <strong className="text-white">{formatCurrency(panelTotal)}</strong>
-              </span>
-              <span>
-                Soma dos {items.length} itens detalhados:{' '}
-                <strong className="text-teal-300">{formatCurrency(stats.total)}</strong>
-              </span>
+              <div className="rounded-xl border border-white/15 bg-white/8 px-4 py-2.5 backdrop-blur-xs">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-200/90">
+                  {cardTransaction?.status === 'paid'
+                    ? 'Total pago da fatura'
+                    : isOpenPreview
+                      ? 'Total da fatura (prévia)'
+                      : 'Total da fatura fechada'}
+                </p>
+                <p className="mt-0.5 text-3xl font-extrabold tracking-tight text-white tabular-nums sm:text-4xl">
+                  {formatCurrency(panelTotal > 0 ? panelTotal : stats.total)}
+                </p>
+              </div>
             </div>
 
             {cardTransaction?.rolloverNote && (
