@@ -51,6 +51,7 @@ import { InstallAppModal, InstallHint, PwaStatusBanners, type PwaAccent } from '
 import { useUpdateAvailable } from './pwa/pwa'
 import { SwrLogo } from './components/SwrLogo'
 import { SystemHubModal } from './components/SystemHubModal'
+import { VIEW_THEMES, type ActiveViewId } from './theme/viewThemes'
 import { TransactionList, type ListFilter } from './components/TransactionList'
 import { TransactionModal } from './components/TransactionModal'
 import type { AssistantAction } from './services/aiAssistantService'
@@ -135,7 +136,7 @@ export default function App() {
   const [isInstallOpen, setIsInstallOpen] = useState(false)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [importDefaultDest, setImportDefaultDest] = useState<ImportDestination>('credit_card')
-  const [activeView, setActiveView] = useState<'dashboard' | 'card_statement' | 'budgets' | 'calendar' | 'hidden_expenses' | 'debts' | 'goals'>('dashboard')
+  const [activeView, setActiveView] = useState<ActiveViewId>('dashboard')
   const [showCardAddForm, setShowCardAddForm] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isAppsModalOpen, setIsAppsModalOpen] = useState(false)
@@ -1479,11 +1480,19 @@ export default function App() {
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
                 activeView === 'dashboard'
-                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  ? VIEW_THEMES.dashboard.navActiveClass
                   : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
-              <LayoutDashboard className="h-4 w-4" />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                  activeView === 'dashboard'
+                    ? VIEW_THEMES.dashboard.navIconActiveClass
+                    : VIEW_THEMES.dashboard.navIconIdleClass
+                }`}
+              >
+                <LayoutDashboard className="h-3.5 w-3.5" />
+              </span>
               Painel
             </button>
 
@@ -1495,12 +1504,20 @@ export default function App() {
               }}
               className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
                 activeView === 'card_statement'
-                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  ? VIEW_THEMES.card_statement.navActiveClass
                   : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
               <span className="flex items-center gap-2.5">
-                <CreditCard className="h-4 w-4 text-sky-500" />
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                    activeView === 'card_statement'
+                      ? VIEW_THEMES.card_statement.navIconActiveClass
+                      : VIEW_THEMES.card_statement.navIconIdleClass
+                  }`}
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                </span>
                 Fatura do Cartão
               </span>
               {monthCardItems.length > 0 && (
@@ -1518,11 +1535,19 @@ export default function App() {
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
                 activeView === 'budgets'
-                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  ? VIEW_THEMES.budgets.navActiveClass
                   : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
-              <PiggyBank className="h-4 w-4 text-emerald-500" />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                  activeView === 'budgets'
+                    ? VIEW_THEMES.budgets.navIconActiveClass
+                    : VIEW_THEMES.budgets.navIconIdleClass
+                }`}
+              >
+                <PiggyBank className="h-3.5 w-3.5" />
+              </span>
               Orçamentos
             </button>
 
@@ -1534,11 +1559,19 @@ export default function App() {
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
                 activeView === 'calendar'
-                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  ? VIEW_THEMES.calendar.navActiveClass
                   : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
-              <CalendarDays className="h-4 w-4 text-amber-500" />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                  activeView === 'calendar'
+                    ? VIEW_THEMES.calendar.navIconActiveClass
+                    : VIEW_THEMES.calendar.navIconIdleClass
+                }`}
+              >
+                <CalendarDays className="h-3.5 w-3.5" />
+              </span>
               Calendário
             </button>
 
@@ -1550,11 +1583,19 @@ export default function App() {
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
                 activeView === 'hidden_expenses'
-                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  ? VIEW_THEMES.hidden_expenses.navActiveClass
                   : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
-              <EyeOff className="h-4 w-4 text-violet-500" />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                  activeView === 'hidden_expenses'
+                    ? VIEW_THEMES.hidden_expenses.navIconActiveClass
+                    : VIEW_THEMES.hidden_expenses.navIconIdleClass
+                }`}
+              >
+                <EyeOff className="h-3.5 w-3.5" />
+              </span>
               Gastos Ocultos
             </button>
 
@@ -1566,11 +1607,19 @@ export default function App() {
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
                 activeView === 'debts'
-                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  ? VIEW_THEMES.debts.navActiveClass
                   : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
-              <Landmark className="h-4 w-4 text-rose-500" />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                  activeView === 'debts'
+                    ? VIEW_THEMES.debts.navIconActiveClass
+                    : VIEW_THEMES.debts.navIconIdleClass
+                }`}
+              >
+                <Landmark className="h-3.5 w-3.5" />
+              </span>
               Quitação de Dívidas
             </button>
 
@@ -1582,11 +1631,19 @@ export default function App() {
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] transition ${
                 activeView === 'goals'
-                  ? 'bg-blue-500/12 font-semibold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400'
+                  ? VIEW_THEMES.goals.navActiveClass
                   : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
-              <Target className="h-4 w-4 text-teal-500" />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition ${
+                  activeView === 'goals'
+                    ? VIEW_THEMES.goals.navIconActiveClass
+                    : VIEW_THEMES.goals.navIconIdleClass
+                }`}
+              >
+                <Target className="h-3.5 w-3.5" />
+              </span>
               Metas & Reserva
             </button>
 
@@ -1765,8 +1822,16 @@ export default function App() {
         </div>
       )}
 
-      {/* Área principal */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Área principal com gradiente ambiente na cor do menu ativo */}
+      <div
+        className="relative flex min-w-0 flex-1 flex-col transition-all duration-500"
+        style={{
+          backgroundImage:
+            theme === 'dark'
+              ? VIEW_THEMES[activeView].ambientDark
+              : VIEW_THEMES[activeView].ambientLight,
+        }}
+      >
         {/* Barra mobile compacta */}
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0a101f]/95 lg:hidden">
           <div className="flex items-center gap-2.5">
@@ -1809,20 +1874,43 @@ export default function App() {
         </header>
 
         <main className="w-full flex-1 space-y-4 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3 sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8 lg:pb-5 2xl:px-10">
-          {/* Hero Header Card (inspirado no layout moderno) */}
-          <section className="hero-card rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-slate-50 to-blue-50/60 p-5 shadow-xs dark:border-slate-800/80 dark:bg-gradient-to-r dark:from-[#0f172a] dark:via-[#0d1629] dark:to-[#111c36] sm:p-6">
+          {/* Hero Header Card (com paleta gradiente dinâmica por menu) */}
+          <section
+            className={`hero-card rounded-2xl border p-5 shadow-xs backdrop-blur-xs transition-colors duration-300 sm:p-6 ${VIEW_THEMES[activeView].heroCardClass}`}
+          >
             <div className="flex flex-col gap-3 md:gap-5 xl:flex-row xl:items-center xl:justify-between">
               <div className="space-y-3">
-                <div className="hidden md:block">
-                  <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-                    {activeView === 'card_statement' ? 'Fatura do Cartão' : activeView === 'budgets' ? 'Orçamentos' : activeView === 'calendar' ? 'Calendário de vencimentos' : activeView === 'hidden_expenses' ? 'Gastos Ocultos' : activeView === 'debts' ? 'Quitação de Dívidas' : activeView === 'goals' ? 'Metas & Reserva de Emergência' : 'Painel financeiro'}
-                  </h1>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-                    Olá, <strong className="text-slate-700 dark:text-slate-200">{firstName}</strong> ·{' '}
-                    {activeView === 'card_statement'
-                      ? `${monthCardItems.length} ${monthCardItems.length === 1 ? 'compra detalhada' : 'compras detalhadas'} em ${formatMonthLabel(monthKey)}`
-                      : `${monthTransactions.length} ${monthTransactions.length === 1 ? 'lançamento' : 'lançamentos'} em ${formatMonthLabel(monthKey)}`}
-                  </p>
+                <div className="hidden items-center gap-3.5 md:flex">
+                  <div
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 ${VIEW_THEMES[activeView].heroIconClass}`}
+                  >
+                    {activeView === 'card_statement' ? (
+                      <CreditCard className="h-6 w-6" />
+                    ) : activeView === 'budgets' ? (
+                      <PiggyBank className="h-6 w-6" />
+                    ) : activeView === 'calendar' ? (
+                      <CalendarDays className="h-6 w-6" />
+                    ) : activeView === 'hidden_expenses' ? (
+                      <EyeOff className="h-6 w-6" />
+                    ) : activeView === 'debts' ? (
+                      <Landmark className="h-6 w-6" />
+                    ) : activeView === 'goals' ? (
+                      <Target className="h-6 w-6" />
+                    ) : (
+                      <LayoutDashboard className="h-6 w-6" />
+                    )}
+                  </div>
+                  <div>
+                    <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                      {VIEW_THEMES[activeView].title}
+                    </h1>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+                      Olá, <strong className="text-slate-700 dark:text-slate-200">{firstName}</strong> ·{' '}
+                      {activeView === 'card_statement'
+                        ? `${monthCardItems.length} ${monthCardItems.length === 1 ? 'compra detalhada' : 'compras detalhadas'} em ${formatMonthLabel(monthKey)}`
+                        : `${monthTransactions.length} ${monthTransactions.length === 1 ? 'lançamento' : 'lançamentos'} em ${formatMonthLabel(monthKey)}`}
+                    </p>
+                  </div>
                 </div>
 
                 {/* Pills de status (no celular: uma linha que desliza) */}
@@ -1935,7 +2023,7 @@ export default function App() {
                   {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                 </button>
 
-                {/* Botão principal contextual (único lugar de ação) */}
+                {/* Botão principal contextual (na paleta gradiente do menu ativo) */}
                 {activeView === 'card_statement' ? (
                   <button
                     type="button"
@@ -1943,7 +2031,7 @@ export default function App() {
                       setImportDefaultDest('credit_card')
                       setIsImportModalOpen(true)
                     }}
-                    className="hidden items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-500 md:inline-flex"
+                    className={`hidden items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-md transition md:inline-flex ${VIEW_THEMES[activeView].ctaClass}`}
                   >
                     <FileUp className="h-4 w-4" />
                     Importar fatura (PDF)
@@ -1955,7 +2043,7 @@ export default function App() {
                       setEditingTransaction(null)
                       setIsTxModalOpen(true)
                     }}
-                    className="hidden items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-500 md:inline-flex"
+                    className={`hidden items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-md transition md:inline-flex ${VIEW_THEMES[activeView].ctaClass}`}
                   >
                     <Sparkles className="h-4 w-4" />
                     Novo lançamento
