@@ -63,3 +63,19 @@ html {
     padding: 0.875rem;
   }
 }
+
+/* ---- Cards em vidro translúcido na cor do menu ativo (estilo página inteira em gradiente) ---- */
+.dark .view-themed-main .dark\:bg-\[\#0d1424\],
+.dark .view-themed-main .dark\:bg-\[\#0d1424\]\/80,
+.dark .view-themed-main .dark\:bg-slate-900 {
+  background-color: var(--view-glass-bg) !important;
+  border-color: var(--view-glass-border) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+html:not(.dark) .view-themed-main .bg-white {
+  background-color: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}

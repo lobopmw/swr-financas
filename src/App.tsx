@@ -1802,8 +1802,11 @@ export default function App() {
 
   return (
     <div className="flex min-h-dvh bg-slate-100 text-slate-900 transition-colors dark:bg-[#070c18] dark:text-slate-100">
-      {/* Sidebar Desktop fixa */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#0a101f] lg:block">
+      {/* Sidebar Desktop fixa com leve matiz do menu ativo */}
+      <aside
+        className="sticky top-0 hidden h-dvh w-64 shrink-0 border-r border-slate-200 bg-white transition-colors duration-500 dark:border-white/10 lg:block"
+        style={theme === 'dark' ? { backgroundColor: VIEW_THEMES[activeView].sidebarBgDark } : undefined}
+      >
         {sidebarContent}
       </aside>
 
@@ -1822,15 +1825,19 @@ export default function App() {
         </div>
       )}
 
-      {/* Área principal com gradiente ambiente na cor do menu ativo */}
+      {/* Área principal com gradiente luminoso de página inteira na cor do menu ativo */}
       <div
         className="relative flex min-w-0 flex-1 flex-col transition-all duration-500"
-        style={{
-          backgroundImage:
-            theme === 'dark'
-              ? VIEW_THEMES[activeView].ambientDark
-              : VIEW_THEMES[activeView].ambientLight,
-        }}
+        style={
+          {
+            background:
+              theme === 'dark'
+                ? VIEW_THEMES[activeView].pageBgDark
+                : VIEW_THEMES[activeView].pageBgLight,
+            '--view-glass-bg': VIEW_THEMES[activeView].glassBgDark,
+            '--view-glass-border': VIEW_THEMES[activeView].glassBorderDark,
+          } as React.CSSProperties
+        }
       >
         {/* Barra mobile compacta */}
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0a101f]/95 lg:hidden">
@@ -1873,7 +1880,7 @@ export default function App() {
           </button>
         </header>
 
-        <main className="w-full flex-1 space-y-4 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3 sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8 lg:pb-5 2xl:px-10">
+        <main className="view-themed-main w-full flex-1 space-y-4 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3 sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8 lg:pb-5 2xl:px-10">
           {/* Hero Header Card (com paleta gradiente dinâmica por menu) */}
           <section
             className={`hero-card rounded-2xl border p-5 shadow-xs backdrop-blur-xs transition-colors duration-300 sm:p-6 ${VIEW_THEMES[activeView].heroCardClass}`}
