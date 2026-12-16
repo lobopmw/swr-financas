@@ -109,6 +109,14 @@ export interface StatementMeta {
   dueDate: string | null // YYYY-MM-DD
   cardName: string | null
   cardBrand: string | null
+  isOpenInvoice?: boolean
+  bestPurchaseDay?: string | null // YYYY-MM-DD
+  overdueAmount?: number | null
+  singlePurchasesTotal?: number | null
+  installmentPurchasesTotal?: number | null
+  installmentInvoicesTotal?: number | null
+  creditsAndPayments?: number | null // valor negativo se for crédito/pagamento
+  nextInvoicesTotal?: number | null
 }
 
 export interface DocumentExtractionResult {
@@ -133,7 +141,7 @@ export async function extractTransactionsFromDocument(
     'Você é um assistente financeiro brasileiro especializado em ler extratos bancários, faturas de cartão de crédito, boletos e comprovantes.',
     'Analise o arquivo enviado (PDF ou imagem) e extraia os lançamentos financeiros.',
     forCreditCardStatement
-      ? 'Este arquivo é uma FATURA FECHADA DE CARTÃO DE CRÉDITO. Extraia: (1) statementMeta com o valor total oficial da fatura (invoiceTotal), a data de vencimento oficial no formato YYYY-MM-DD (dueDate), o nome do banco/cartão (cardName, ex: "Banco do Brasil") e a bandeira (cardBrand, ex: "VISA"); e (2) items SOMENTE com as compras e encargos reais cobrados nesta fatura (valores positivos em Bancos, Lazer, Restaurantes, Saúde, Serviços, Supermercados, Vestuário, Outros lançamentos como PAGTO. PARCEL PARC e IOF/Encargos, e Compras parceladas). Classifique cada item na categoria real do estabelecimento (ex: academia/farmácia -> Saúde, cinema/restaurante/doces -> Lazer, supermercado -> Mercado, posto/uber -> Transporte). NUNCA use a categoria Cartão de Crédito para compras individuais. Para compras parceladas (inclusive PAGTO. PARCEL PARC XX/YY), preencha installment no formato "NN/TT" (ex: "02/06", "04/05"); para compras à vista, deixe installment como null. PROIBIDO incluir em items: SALDO FATURA ANTERIOR, TOTAL DA FATURA, ou qualquer linha da seção Pagamentos/Créditos (valores negativos R$ -..., PGTO. CASH, PAGAMENTO FATURA, DEVOLUCAO JUROS, AJUSTE A CREDITO).'
+      ? 'Este arquivo é uma FATURA DE CARTÃO DE CRÉDITO — pode ser uma FATURA FECHADA (PDF completo) ou uma PRÉVIA DE FATURA ABERTA (print/captura de tela do aplicativo do banco, ex: Banco do Brasil Ourocard, Nubank, Itaú). Extraia:\n(1) statementMeta com:\n  - isOpenInvoice: true se aparecer "Fatura aberta", "Parcial", ou se for captura de tela do app mostrando o bloco "Resumo da fatura" com apenas alguns lançamentos recentes; false se for PDF completo de fatura fechada;\n  - invoiceTotal: valor total oficial da fatura atual (em reais, número positivo);\n  - dueDate: data de vencimento oficial no formato YYYY-MM-DD;\n  - bestPurchaseDay: "Melhor dia de compra" no formato YYYY-MM-DD (se aparecer);\n  - cardName: nome do banco/cartão (ex: "Banco do Brasil");\n  - cardBrand: bandeira (ex: "VISA", "MASTERCARD"), se aparecer;\n  - overdueAmount: valor de "Fatura atrasada" / saldo anterior em aberto (positivo, se aparecer);\n  - singlePurchasesTotal: valor de "Compras à vista" (positivo, se aparecer);\n  - installmentPurchasesTotal: valor de "Compras parceladas" (positivo, se aparecer);\n  - installmentInvoicesTotal: valor de "Faturas parceladas" (positivo, se aparecer);\n  - creditsAndPayments: valor de "Créditos e pagamentos" (número negativo como -400.00 quando reduzir a fatura, se aparecer);\n  - nextInvoicesTotal: valor de "Próximas faturas" (positivo, se aparecer).\n(2) items SOMENTE com as compras e encargos individuais listados (valores positivos). Classifique cada item na categoria real do estabelecimento (ex: academia/farmácia -> Saúde, cinema/restaurante/doces -> Lazer, supermercado -> Mercado, posto/uber -> Transporte). NUNCA use a categoria Cartão de Crédito para compras individuais. Para compras parceladas (inclusive PAGTO. PARCEL PARC XX/YY), preencha installment no formato "NN/TT" (ex: "02/06", "04/05"); para compras à vista, deixe installment como null. PROIBIDO incluir em items linhas de resumo (Fatura atrasada, Compras à vista, Compras parceladas, Faturas parceladas, Próximas faturas, SALDO FATURA ANTERIOR, TOTAL DA FATURA) ou pagamentos/créditos (PGTO. CASH, PAGAMENTO FATURA, DEVOLUCAO JUROS, AJUSTE A CREDITO). Se o print mostrar apenas o resumo sem compras listadas, retorne items como lista vazia [].'
       : 'Se for um boleto único ou comprovante único, retorne 1 item com a data de vencimento (ou data do pagamento), valor e descrição clara.',
     'Ignore linhas de saldo anterior, total da fatura ou pagamento da fatura anterior dentro de items.',
     `Escolha o categoryId mais adequado entre: ${catList}.`,
@@ -156,6 +164,14 @@ export async function extractTransactionsFromDocument(
             dueDate: { type: 'STRING', nullable: true },
             cardName: { type: 'STRING', nullable: true },
             cardBrand: { type: 'STRING', nullable: true },
+            isOpenInvoice: { type: 'BOOLEAN', nullable: true },
+            bestPurchaseDay: { type: 'STRING', nullable: true },
+            overdueAmount: { type: 'NUMBER', nullable: true },
+            singlePurchasesTotal: { type: 'NUMBER', nullable: true },
+            installmentPurchasesTotal: { type: 'NUMBER', nullable: true },
+            installmentInvoicesTotal: { type: 'NUMBER', nullable: true },
+            creditsAndPayments: { type: 'NUMBER', nullable: true },
+            nextInvoicesTotal: { type: 'NUMBER', nullable: true },
           },
         },
         items: {
@@ -227,20 +243,19 @@ export async function extractTransactionsFromDocument(
       }
     })
 
+  const posNum = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : null
+  const signedNum = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) && v !== 0 ? Math.round(v * 100) / 100 : null
+  const isoDate = (v: unknown): string | null =>
+    typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null
+
   const rawMeta = parsed?.statementMeta
   const statementMeta: StatementMeta | null =
     rawMeta && typeof rawMeta === 'object'
       ? {
-          invoiceTotal:
-            typeof rawMeta.invoiceTotal === 'number' &&
-            Number.isFinite(rawMeta.invoiceTotal) &&
-            rawMeta.invoiceTotal > 0
-              ? Math.round(rawMeta.invoiceTotal * 100) / 100
-              : null,
-          dueDate:
-            typeof rawMeta.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawMeta.dueDate)
-              ? rawMeta.dueDate
-              : null,
+          invoiceTotal: posNum(rawMeta.invoiceTotal),
+          dueDate: isoDate(rawMeta.dueDate),
           cardName:
             typeof rawMeta.cardName === 'string' && rawMeta.cardName.trim()
               ? rawMeta.cardName.trim()
@@ -249,6 +264,14 @@ export async function extractTransactionsFromDocument(
             typeof rawMeta.cardBrand === 'string' && rawMeta.cardBrand.trim()
               ? rawMeta.cardBrand.trim().toUpperCase()
               : null,
+          isOpenInvoice: typeof rawMeta.isOpenInvoice === 'boolean' ? rawMeta.isOpenInvoice : undefined,
+          bestPurchaseDay: isoDate(rawMeta.bestPurchaseDay),
+          overdueAmount: posNum(rawMeta.overdueAmount),
+          singlePurchasesTotal: posNum(rawMeta.singlePurchasesTotal),
+          installmentPurchasesTotal: posNum(rawMeta.installmentPurchasesTotal),
+          installmentInvoicesTotal: posNum(rawMeta.installmentInvoicesTotal),
+          creditsAndPayments: signedNum(rawMeta.creditsAndPayments),
+          nextInvoicesTotal: posNum(rawMeta.nextInvoicesTotal),
         }
       : null
 

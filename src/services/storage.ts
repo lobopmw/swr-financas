@@ -1,10 +1,19 @@
 import { DEFAULT_CATEGORIES } from '../data/defaultCategories'
 import { SEED_TRANSACTIONS } from '../data/seedTransactions'
-import type { BackupData, Category, CreditCardItem, Debt, Goal, Transaction } from '../types/finance'
+import type {
+  BackupData,
+  CardStatementSummary,
+  Category,
+  CreditCardItem,
+  Debt,
+  Goal,
+  Transaction,
+} from '../types/finance'
 
 const TRANSACTIONS_KEY = 'swr_financas_transactions_v2'
 const CATEGORIES_KEY = 'swr_financas_categories_v2'
 const CARD_ITEMS_KEY = 'swr_financas_card_items_v1'
+const CARD_SUMMARIES_KEY = 'swr_financas_card_summaries_v1'
 const DEBTS_KEY = 'swr_financas_debts_v1'
 const GOALS_KEY = 'swr_financas_goals_v1'
 const THEME_KEY = 'swr_financas_theme_v1'
@@ -56,6 +65,21 @@ export function loadCardItems(): CreditCardItem[] {
 
 export function saveCardItems(items: CreditCardItem[]): void {
   localStorage.setItem(CARD_ITEMS_KEY, JSON.stringify(items))
+}
+
+export function loadCardSummaries(): CardStatementSummary[] {
+  try {
+    const raw = localStorage.getItem(CARD_SUMMARIES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as CardStatementSummary[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function saveCardSummaries(summaries: CardStatementSummary[]): void {
+  localStorage.setItem(CARD_SUMMARIES_KEY, JSON.stringify(summaries))
 }
 
 export function loadDebts(): Debt[] {
@@ -167,6 +191,7 @@ export function exportBackupJson(
   categories: Category[],
   transactions: Transaction[],
   cardItems: CreditCardItem[] = [],
+  cardSummaries: CardStatementSummary[] = [],
 ): void {
   const backup: BackupData = {
     version: 3,
@@ -174,6 +199,7 @@ export function exportBackupJson(
     categories,
     transactions,
     cardItems,
+    cardSummaries,
   }
   const today = new Date().toISOString().slice(0, 10)
   downloadFile(
@@ -194,6 +220,7 @@ export function parseBackupJson(text: string): BackupData {
     categories: parsed.categories,
     transactions: parsed.transactions,
     cardItems: Array.isArray(parsed.cardItems) ? parsed.cardItems : [],
+    cardSummaries: Array.isArray(parsed.cardSummaries) ? parsed.cardSummaries : [],
   }
 }
 

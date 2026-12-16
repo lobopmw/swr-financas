@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { detectInstallment, projectFutureInstallments } from '../logic/installments'
-import type { Category, CreditCardItem, Transaction } from '../types/finance'
+import type { CardStatementSummary, Category, CreditCardItem, Transaction } from '../types/finance'
 import {
   defaultDateForMonth,
   formatCurrency,
@@ -31,6 +31,7 @@ interface CreditCardStatementViewProps {
   monthKey: string
   categories: Category[]
   cardTransaction: Transaction | null
+  cardSummary?: CardStatementSummary | null
   items: CreditCardItem[]
   otherMonthsWithCardItems: { monthKey: string; count: number }[]
   showAddForm: boolean
@@ -50,6 +51,7 @@ export function CreditCardStatementView({
   monthKey,
   categories,
   cardTransaction,
+  cardSummary,
   items,
   otherMonthsWithCardItems,
   showAddForm,
@@ -137,10 +139,11 @@ export function CreditCardStatementView({
     }
   }, [enrichedItems])
 
-  const cardName = cardTransaction?.description || 'Banco do Brasil'
-  const panelTotal = cardTransaction?.amount ?? 0
+  const cardName = cardTransaction?.description || cardSummary?.cardName || 'Banco do Brasil'
+  const panelTotal = cardTransaction?.amount ?? cardSummary?.invoiceTotal ?? 0
+  const isOpenPreview = Boolean(cardSummary?.isOpenInvoice)
   const hasDifference =
-    items.length > 0 && Math.abs(stats.total - panelTotal) > 0.01
+    !isOpenPreview && items.length > 0 && Math.abs(stats.total - panelTotal) > 0.01
 
   const filteredItems = useMemo(() => {
     const list = enrichedItems.filter(({ item, installmentInfo }) => {
@@ -245,10 +248,16 @@ export function CreditCardStatementView({
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                     cardTransaction.status === 'paid'
                       ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-amber-500/20 text-amber-200'
+                      : isOpenPreview
+                        ? 'bg-sky-500/25 text-sky-200'
+                        : 'bg-amber-500/20 text-amber-200'
                   }`}
                 >
-                  {cardTransaction.status === 'paid' ? 'Fatura paga' : 'Em aberto'}
+                  {cardTransaction.status === 'paid'
+                    ? 'Fatura paga'
+                    : isOpenPreview
+                      ? 'Fatura aberta (prévia)'
+                      : 'Em aberto'}
                 </span>
               )}
             </div>
@@ -294,7 +303,7 @@ export function CreditCardStatementView({
               Lançar manual
             </button>
 
-            {(items.length > 0 || Boolean(cardTransaction)) && (
+            {(items.length > 0 || Boolean(cardTransaction) || Boolean(cardSummary)) && (
               <button
                 type="button"
                 onClick={onClearMonthCardItems}
@@ -329,6 +338,115 @@ export function CreditCardStatementView({
           </div>
         </div>
       </section>
+
+      {/* Resumo oficial da Fatura Aberta (prévia importada do app do banco) */}
+      {cardSummary && (
+        <section className="rounded-2xl border border-sky-200/80 bg-white p-5 shadow-xs dark:border-sky-500/25 dark:bg-[#0d1424]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                  <Receipt className="h-4 w-4 text-sky-500" />
+                  {cardSummary.isOpenInvoice
+                    ? 'Resumo da Fatura Aberta (prévia)'
+                    : 'Resumo oficial da fatura'}
+                </h3>
+                {cardSummary.isOpenInvoice && (
+                  <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-600 dark:text-sky-300">
+                    Aguardando fechamento
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {cardSummary.isOpenInvoice
+                  ? 'Valores extraídos do cabeçalho do banco. Envie um novo print para atualizar ou o PDF fechado quando fechar.'
+                  : 'Totais oficiais extraídos do documento da fatura.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {cardSummary.dueDate && (
+                <span className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-[#090f1d] dark:text-slate-200">
+                  Vencimento: {cardSummary.dueDate.split('-').reverse().join('/')}
+                </span>
+              )}
+              {cardSummary.bestPurchaseDay && (
+                <span className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
+                  Melhor dia de compra: {cardSummary.bestPurchaseDay.split('-').reverse().join('/')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {cardSummary.overdueAmount != null && cardSummary.overdueAmount > 0 && (
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-500/25 dark:bg-amber-500/10">
+                <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                  Fatura atrasada
+                </p>
+                <p className="mt-1 text-base font-bold tabular-nums text-amber-900 dark:text-amber-200">
+                  {formatCurrency(cardSummary.overdueAmount)}
+                </p>
+              </div>
+            )}
+
+            {cardSummary.singlePurchasesTotal != null && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090f1d]">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Compras à vista
+                </p>
+                <p className="mt-1 text-base font-bold tabular-nums text-slate-900 dark:text-white">
+                  {formatCurrency(cardSummary.singlePurchasesTotal)}
+                </p>
+              </div>
+            )}
+
+            {cardSummary.installmentPurchasesTotal != null && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090f1d]">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Compras parceladas
+                </p>
+                <p className="mt-1 text-base font-bold tabular-nums text-violet-600 dark:text-violet-300">
+                  {formatCurrency(cardSummary.installmentPurchasesTotal)}
+                </p>
+              </div>
+            )}
+
+            {cardSummary.installmentInvoicesTotal != null && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090f1d]">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Faturas parceladas
+                </p>
+                <p className="mt-1 text-base font-bold tabular-nums text-rose-600 dark:text-rose-300">
+                  {formatCurrency(cardSummary.installmentInvoicesTotal)}
+                </p>
+              </div>
+            )}
+
+            {cardSummary.creditsAndPayments != null && (
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3 dark:border-emerald-500/25 dark:bg-emerald-500/10">
+                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  Créditos e pagamentos
+                </p>
+                <p className="mt-1 text-base font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                  {formatCurrency(cardSummary.creditsAndPayments)}
+                </p>
+              </div>
+            )}
+
+            {cardSummary.nextInvoicesTotal != null && (
+              <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 p-3 dark:border-sky-500/25 dark:bg-sky-500/10">
+                <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                  Próximas faturas
+                </p>
+                <p className="mt-1 text-base font-bold tabular-nums text-sky-900 dark:text-sky-200">
+                  {formatCurrency(cardSummary.nextInvoicesTotal)}
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* 4 Mini KPIs da Fatura */}
       {items.length > 0 && (

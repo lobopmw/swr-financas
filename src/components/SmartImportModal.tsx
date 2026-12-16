@@ -103,6 +103,9 @@ export function SmartImportModal({
 
   const hasApiKey = isAiAvailable()
   const selectedRows = rows.filter((r) => r.selected)
+  const hasSummaryMeta = Boolean(destination === 'credit_card' && detectedMeta?.invoiceTotal)
+  const canConfirm = selectedRows.length > 0 || hasSummaryMeta
+  const hasExtractedResult = rows.length > 0 || hasSummaryMeta
 
   async function processFile(file: File) {
     setLoading(true)
@@ -121,6 +124,7 @@ export function SmartImportModal({
         file.type.startsWith('image/')
 
       let parsed: ParsedImportItem[] = []
+      let extractedMeta: StatementMeta | null = null
 
       if (isOfx) {
         setLoadingMsg('Lendo arquivo OFX bancário...')
@@ -156,6 +160,7 @@ export function SmartImportModal({
         )
         parsed = extracted.items
         if (extracted.statementMeta) {
+          extractedMeta = extracted.statementMeta
           setDetectedMeta(extracted.statementMeta)
         }
       } else {
@@ -164,12 +169,16 @@ export function SmartImportModal({
         )
       }
 
-      if (parsed.length === 0) {
+      const hasOpenSummary = Boolean(
+        destination === 'credit_card' && extractedMeta?.invoiceTotal,
+      )
+      if (parsed.length === 0 && !hasOpenSummary) {
         throw new Error(
           'Nenhum lançamento financeiro foi encontrado neste arquivo. Verifique se o documento contém valores e datas legíveis.',
         )
       }
 
+      const isOpenPreview = Boolean(destination === 'credit_card' && extractedMeta?.isOpenInvoice)
       const reviewRows: ReviewRow[] = parsed.map((item) => {
         const dup =
           destination === 'credit_card'
@@ -183,7 +192,8 @@ export function SmartImportModal({
         return {
           ...item,
           isPossibleDuplicate: dup,
-          selected: !dup,
+          // Em print de fatura aberta, os poucos itens visíveis vêm desmarcados para importar só o resumo oficial por padrão
+          selected: isOpenPreview ? false : !dup,
         }
       })
       setRows(reviewRows)
@@ -213,7 +223,7 @@ export function SmartImportModal({
   }
 
   function handleConfirmImport() {
-    if (selectedRows.length === 0) return
+    if (!canConfirm) return
 
     if (destination === 'credit_card') {
       const effectiveMonthKey = detectedMeta?.dueDate
@@ -372,7 +382,7 @@ export function SmartImportModal({
           )}
 
           {/* Área de upload */}
-          {rows.length === 0 && !loading && (
+          {!hasExtractedResult && !loading && (
             <div
               onDragOver={(e) => {
                 e.preventDefault()
@@ -439,22 +449,102 @@ export function SmartImportModal({
             </div>
           )}
 
-          {/* Resumo automático do cabeçalho da fatura fechada detectado pela IA */}
-          {destination === 'credit_card' && detectedMeta && rows.length > 0 && (
-            <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 px-4 py-3 text-xs text-teal-800 dark:text-teal-200">
-              <p className="font-bold">
-                Fatura fechada detectada pela IA:{' '}
-                {detectedMeta.cardName || 'Cartão de Crédito'}
-                {detectedMeta.cardBrand ? ` (${detectedMeta.cardBrand})` : ''}
-              </p>
-              <p className="mt-0.5 text-[11px] opacity-90">
-                {detectedMeta.invoiceTotal
-                  ? `Total oficial da fatura: ${formatCurrency(detectedMeta.invoiceTotal)}`
-                  : `Total somado dos itens: ${formatCurrency(selectedRows.reduce((s, r) => s + r.amount, 0))}`}
-                {detectedMeta.dueDate
-                  ? ` · Vencimento: ${detectedMeta.dueDate.split('-').reverse().join('/')} (${formatMonthLabel(detectedMeta.dueDate.slice(0, 7))})`
-                  : ''}
-              </p>
+          {/* Resumo automático do cabeçalho da fatura (aberta ou fechada) detectado pela IA */}
+          {destination === 'credit_card' && detectedMeta && hasExtractedResult && (
+            <div
+              className={`rounded-xl border px-4 py-3.5 text-xs ${
+                detectedMeta.isOpenInvoice
+                  ? 'border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-100'
+                  : 'border-teal-500/30 bg-teal-500/10 text-teal-800 dark:text-teal-200'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold">
+                  {detectedMeta.isOpenInvoice
+                    ? 'Prévia de fatura aberta detectada pela IA: '
+                    : 'Fatura fechada detectada pela IA: '}
+                  {detectedMeta.cardName || 'Banco do Brasil'}
+                  {detectedMeta.cardBrand ? ` (${detectedMeta.cardBrand})` : ''}
+                </p>
+                {detectedMeta.dueDate && (
+                  <span className="rounded-full bg-white/60 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 dark:bg-slate-900/60 dark:text-sky-200">
+                    Vencimento: {detectedMeta.dueDate.split('-').reverse().join('/')} (
+                    {formatMonthLabel(detectedMeta.dueDate.slice(0, 7))})
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {detectedMeta.invoiceTotal != null && (
+                  <div className="rounded-lg bg-white/70 px-2.5 py-1.5 dark:bg-slate-900/50">
+                    <p className="text-[10px] opacity-75">Total da fatura</p>
+                    <p className="font-bold tabular-nums">{formatCurrency(detectedMeta.invoiceTotal)}</p>
+                  </div>
+                )}
+                {detectedMeta.overdueAmount != null && (
+                  <div className="rounded-lg bg-white/70 px-2.5 py-1.5 dark:bg-slate-900/50">
+                    <p className="text-[10px] opacity-75">Fatura atrasada</p>
+                    <p className="font-bold tabular-nums text-amber-600 dark:text-amber-300">
+                      {formatCurrency(detectedMeta.overdueAmount)}
+                    </p>
+                  </div>
+                )}
+                {detectedMeta.singlePurchasesTotal != null && (
+                  <div className="rounded-lg bg-white/70 px-2.5 py-1.5 dark:bg-slate-900/50">
+                    <p className="text-[10px] opacity-75">Compras à vista</p>
+                    <p className="font-bold tabular-nums">
+                      {formatCurrency(detectedMeta.singlePurchasesTotal)}
+                    </p>
+                  </div>
+                )}
+                {detectedMeta.installmentPurchasesTotal != null && (
+                  <div className="rounded-lg bg-white/70 px-2.5 py-1.5 dark:bg-slate-900/50">
+                    <p className="text-[10px] opacity-75">Compras parceladas</p>
+                    <p className="font-bold tabular-nums">
+                      {formatCurrency(detectedMeta.installmentPurchasesTotal)}
+                    </p>
+                  </div>
+                )}
+                {detectedMeta.installmentInvoicesTotal != null && (
+                  <div className="rounded-lg bg-white/70 px-2.5 py-1.5 dark:bg-slate-900/50">
+                    <p className="text-[10px] opacity-75">Faturas parceladas</p>
+                    <p className="font-bold tabular-nums">
+                      {formatCurrency(detectedMeta.installmentInvoicesTotal)}
+                    </p>
+                  </div>
+                )}
+                {detectedMeta.creditsAndPayments != null && (
+                  <div className="rounded-lg bg-white/70 px-2.5 py-1.5 dark:bg-slate-900/50">
+                    <p className="text-[10px] opacity-75">Créditos e pagamentos</p>
+                    <p className="font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
+                      {formatCurrency(detectedMeta.creditsAndPayments)}
+                    </p>
+                  </div>
+                )}
+                {detectedMeta.nextInvoicesTotal != null && (
+                  <div className="rounded-lg bg-white/70 px-2.5 py-1.5 dark:bg-slate-900/50">
+                    <p className="text-[10px] opacity-75">Próximas faturas</p>
+                    <p className="font-bold tabular-nums">
+                      {formatCurrency(detectedMeta.nextInvoicesTotal)}
+                    </p>
+                  </div>
+                )}
+                {detectedMeta.bestPurchaseDay && (
+                  <div className="rounded-lg bg-white/70 px-2.5 py-1.5 dark:bg-slate-900/50">
+                    <p className="text-[10px] opacity-75">Melhor dia de compra</p>
+                    <p className="font-bold tabular-nums">
+                      {detectedMeta.bestPurchaseDay.split('-').reverse().join('/')}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {detectedMeta.isOpenInvoice && rows.length > 0 && (
+                <p className="mt-2 text-[11px] opacity-85">
+                  Os {rows.length} itens parciais visíveis no print vêm desmarcados por padrão para
+                  salvar apenas o resumo oficial sem poluir a lista. Marque abaixo se quiser incluí-los.
+                </p>
+              )}
             </div>
           )}
 
@@ -598,13 +688,28 @@ export function SmartImportModal({
         </div>
 
         {/* Rodapé */}
-        {rows.length > 0 && (
+        {hasExtractedResult && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4 dark:border-slate-800">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              <strong>{selectedRows.length}</strong> de {rows.length} selecionados · Total:{' '}
-              <strong className="text-slate-900 dark:text-white">
-                {formatCurrency(selectedRows.reduce((s, r) => s + r.amount, 0))}
-              </strong>
+              {hasSummaryMeta && selectedRows.length === 0 ? (
+                <>
+                  Resumo oficial da fatura:{' '}
+                  <strong className="text-slate-900 dark:text-white">
+                    {formatCurrency(detectedMeta?.invoiceTotal ?? 0)}
+                  </strong>
+                </>
+              ) : (
+                <>
+                  <strong>{selectedRows.length}</strong> de {rows.length} selecionados · Total:{' '}
+                  <strong className="text-slate-900 dark:text-white">
+                    {formatCurrency(
+                      hasSummaryMeta
+                        ? (detectedMeta?.invoiceTotal ?? 0)
+                        : selectedRows.reduce((s, r) => s + r.amount, 0),
+                    )}
+                  </strong>
+                </>
+              )}
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -616,13 +721,16 @@ export function SmartImportModal({
               </button>
               <button
                 type="button"
-                disabled={selectedRows.length === 0}
+                disabled={!canConfirm}
                 onClick={handleConfirmImport}
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 disabled:opacity-50"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                Importar {selectedRows.length}{' '}
-                {selectedRows.length === 1 ? 'lançamento' : 'lançamentos'}
+                {hasSummaryMeta && selectedRows.length === 0
+                  ? 'Importar resumo da fatura'
+                  : hasSummaryMeta
+                    ? `Importar resumo + ${selectedRows.length} ${selectedRows.length === 1 ? 'item' : 'itens'}`
+                    : `Importar ${selectedRows.length} ${selectedRows.length === 1 ? 'lançamento' : 'lançamentos'}`}
               </button>
             </div>
           </div>

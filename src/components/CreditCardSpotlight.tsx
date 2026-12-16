@@ -1,10 +1,11 @@
 import { CheckCircle2, CreditCard, Info, ListFilter } from 'lucide-react'
-import type { Transaction } from '../types/finance'
+import type { CardStatementSummary, Transaction } from '../types/finance'
 import { formatCurrency, formatDayWithWeekday, getDueInfo, getRemainingAmount } from '../utils/format'
 
 interface CreditCardSpotlightProps {
   creditCards: Transaction[]
   detailedItemCount: number
+  cardSummary?: CardStatementSummary | null
   onPayCard: (tx: Transaction) => void
   onOpenStatement: () => void
 }
@@ -12,6 +13,7 @@ interface CreditCardSpotlightProps {
 export function CreditCardSpotlight({
   creditCards,
   detailedItemCount,
+  cardSummary,
   onPayCard,
   onOpenStatement,
 }: CreditCardSpotlightProps) {
@@ -52,7 +54,7 @@ export function CreditCardSpotlight({
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : isPartial
                           ? 'bg-amber-500/20 text-amber-300'
-                          : detailedItemCount === 0 && due.state === 'upcoming'
+                          : cardSummary?.isOpenInvoice || (detailedItemCount === 0 && due.state === 'upcoming')
                             ? 'bg-sky-500/20 text-sky-200'
                             : 'bg-rose-500/25 text-rose-200'
                     }`}
@@ -61,9 +63,11 @@ export function CreditCardSpotlight({
                       ? 'Fatura paga'
                       : isPartial
                         ? 'Parcialmente paga'
-                        : detailedItemCount === 0 && due.state === 'upcoming'
-                          ? 'Fatura aberta'
-                          : 'Fatura fechada'}
+                        : cardSummary?.isOpenInvoice
+                          ? 'Fatura aberta (prévia)'
+                          : detailedItemCount === 0 && due.state === 'upcoming'
+                            ? 'Fatura aberta'
+                            : 'Fatura fechada'}
                   </span>
                 </div>
 
@@ -108,7 +112,9 @@ export function CreditCardSpotlight({
                     <ListFilter className="h-4 w-4" />
                     {detailedItemCount > 0
                       ? `Ver fatura (${detailedItemCount} itens)`
-                      : 'Detalhar fatura'}
+                      : cardSummary?.isOpenInvoice
+                        ? 'Ver resumo da fatura'
+                        : 'Detalhar fatura'}
                   </button>
 
                   {isPaid ? (

@@ -66,6 +66,7 @@ import {
   exportMonthCsv,
   loadAvatar,
   loadCardItems,
+  loadCardSummaries,
   loadCategories,
   loadDebts,
   loadGoals,
@@ -75,6 +76,7 @@ import {
   parseBackupJson,
   saveAvatar,
   saveCardItems,
+  saveCardSummaries,
   saveCategories,
   saveDebts,
   saveGoals,
@@ -102,7 +104,15 @@ import {
   type FinanceSnapshot,
   type FinanceSyncIO,
 } from './services/financeSync'
-import type { Category, CreditCardItem, Debt, Goal, Transaction, TransactionType } from './types/finance'
+import type {
+  CardStatementSummary,
+  Category,
+  CreditCardItem,
+  Debt,
+  Goal,
+  Transaction,
+  TransactionType,
+} from './types/finance'
 import {
   formatCurrency,
   formatMonthLabel,
@@ -147,6 +157,7 @@ export default function App() {
   const [categories, setCategories] = useState<Category[]>(loadCategories)
   const [transactions, setTransactions] = useState<Transaction[]>(loadTransactions)
   const [cardItems, setCardItems] = useState<CreditCardItem[]>(loadCardItems)
+  const [cardSummaries, setCardSummaries] = useState<CardStatementSummary[]>(loadCardSummaries)
   const [debts, setDebts] = useState<Debt[]>(loadDebts)
   const [goals, setGoals] = useState<Goal[]>(loadGoals)
   const [theme, setTheme] = useState<'light' | 'dark'>(loadTheme)
@@ -230,6 +241,7 @@ export default function App() {
     categories,
     transactions,
     cardItems,
+    cardSummaries,
     debts,
     goals,
     avatarDataUrl: avatarDataUrl || undefined,
@@ -240,6 +252,7 @@ export default function App() {
     categories,
     transactions,
     cardItems,
+    cardSummaries,
     debts,
     goals,
     avatarDataUrl: avatarDataUrl || undefined,
@@ -272,6 +285,7 @@ export default function App() {
         setCategories(next.categories)
         setTransactions(next.transactions)
         setCardItems(Array.isArray(next.cardItems) ? next.cardItems : [])
+        setCardSummaries(Array.isArray(next.cardSummaries) ? next.cardSummaries : [])
         setDebts(Array.isArray(next.debts) ? next.debts : [])
         setGoals(Array.isArray(next.goals) ? next.goals : [])
         setAvatarDataUrl(next.avatarDataUrl ?? '')
@@ -394,12 +408,16 @@ export default function App() {
     saveCardItems(cardItems)
   }, [cardItems])
 
+  useEffect(() => {
+    saveCardSummaries(cardSummaries)
+  }, [cardSummaries])
+
   // Depois de qualquer alteração local: sincroniza (baixa, mescla e envia)
   useEffect(() => {
     if (!isAuthorized || !initialCloudPullDoneRef.current) return
     const timer = window.setTimeout(() => void runCloudSync(), 1200)
     return () => window.clearTimeout(timer)
-  }, [categories, transactions, avatarDataUrl, cardItems, debts, goals, isAuthorized, runCloudSync])
+  }, [categories, transactions, avatarDataUrl, cardItems, cardSummaries, debts, goals, isAuthorized, runCloudSync])
 
   useEffect(() => {
     saveWebAlertsEnabled(webAlertsEnabled)
@@ -772,21 +790,51 @@ export default function App() {
     updatePanelTotal: boolean,
     statementMeta: StatementMeta | null,
   ) {
-    if (items.length === 0) return
+    const hasSummary = Boolean(statementMeta?.invoiceTotal && statementMeta.invoiceTotal > 0)
+    if (items.length === 0 && !hasSummary) return
     const nowIso = new Date().toISOString()
-    const created: CreditCardItem[] = items.map((it) => ({
-      ...it,
-      id: crypto.randomUUID(),
-      createdAt: nowIso,
-    }))
 
-    // Ao importar uma fatura fechada (PDF/lote), substitui os itens antigos daquele mês para evitar duplicação
-    const baseItems =
-      statementMeta || created.length >= 5
+    let nextAllCardItems = cardItems
+    if (items.length > 0) {
+      const created: CreditCardItem[] = items.map((it) => ({
+        ...it,
+        id: crypto.randomUUID(),
+        createdAt: nowIso,
+      }))
+
+      // Ao importar uma fatura fechada (PDF/lote), substitui os itens antigos daquele mês para evitar duplicação
+      const shouldReplaceMonth =
+        (!statementMeta?.isOpenInvoice && (Boolean(statementMeta) || created.length >= 5))
+      const baseItems = shouldReplaceMonth
         ? cardItems.filter((it) => it.monthKey !== targetMonthKey)
         : cardItems
-    const nextAllCardItems = [...created, ...baseItems]
-    setCardItems(nextAllCardItems)
+      nextAllCardItems = [...created, ...baseItems]
+      setCardItems(nextAllCardItems)
+    }
+
+    if (hasSummary && statementMeta && statementMeta.invoiceTotal) {
+      const summaryRecord: CardStatementSummary = {
+        id: targetMonthKey,
+        monthKey: targetMonthKey,
+        cardName: statementMeta.cardName || 'Banco do Brasil',
+        cardBrand: statementMeta.cardBrand || undefined,
+        isOpenInvoice: Boolean(statementMeta.isOpenInvoice),
+        invoiceTotal: statementMeta.invoiceTotal,
+        dueDate: statementMeta.dueDate || undefined,
+        bestPurchaseDay: statementMeta.bestPurchaseDay || undefined,
+        overdueAmount: statementMeta.overdueAmount ?? undefined,
+        singlePurchasesTotal: statementMeta.singlePurchasesTotal ?? undefined,
+        installmentPurchasesTotal: statementMeta.installmentPurchasesTotal ?? undefined,
+        installmentInvoicesTotal: statementMeta.installmentInvoicesTotal ?? undefined,
+        creditsAndPayments: statementMeta.creditsAndPayments ?? undefined,
+        nextInvoicesTotal: statementMeta.nextInvoicesTotal ?? undefined,
+        updatedAt: nowIso,
+      }
+      setCardSummaries((prev) => [
+        summaryRecord,
+        ...prev.filter((s) => s.monthKey !== targetMonthKey),
+      ])
+    }
 
     if (updatePanelTotal) {
       const monthSum = nextAllCardItems
@@ -798,9 +846,15 @@ export default function App() {
 
     setMonthKey(targetMonthKey)
     setActiveView('card_statement')
-    showToast(
-      `${created.length} ${created.length === 1 ? 'compra adicionada' : 'compras adicionadas'} à fatura de ${formatMonthLabel(targetMonthKey)}!`,
-    )
+    if (items.length === 0 && hasSummary) {
+      showToast(
+        `${statementMeta?.isOpenInvoice ? 'Prévia da fatura aberta' : 'Resumo da fatura'} de ${formatMonthLabel(targetMonthKey)} salvo!`,
+      )
+    } else {
+      showToast(
+        `${items.length} ${items.length === 1 ? 'compra adicionada' : 'compras adicionadas'} à fatura de ${formatMonthLabel(targetMonthKey)}!`,
+      )
+    }
   }
 
   function handleAddCardItem(item: Omit<CreditCardItem, 'id' | 'createdAt'>) {
@@ -824,35 +878,39 @@ export default function App() {
 
   function handleClearMonthCardItems() {
     const itemsInMonth = cardItems.filter((it) => it.monthKey === monthKey)
+    const summaryInMonth = cardSummaries.find((s) => s.monthKey === monthKey)
     const cardTxsInMonth = transactions.filter(
       (t) =>
         t.type === 'expense' &&
         t.isCreditCard &&
         (getTransactionMonthKey(t) === monthKey || t.date.startsWith(monthKey)),
     )
-    if (itemsInMonth.length === 0 && cardTxsInMonth.length === 0) return
+    if (itemsInMonth.length === 0 && cardTxsInMonth.length === 0 && !summaryInMonth) return
 
     const parts: string[] = []
+    if (summaryInMonth) parts.push('resumo da fatura')
     if (itemsInMonth.length > 0) parts.push(`${itemsInMonth.length} compra(s) detalhada(s)`)
     if (cardTxsInMonth.length > 0)
       parts.push(`${cardTxsInMonth.length} lançamento(s) de cartão no Painel`)
 
     if (
       !window.confirm(
-        `Zerar completamente a fatura de ${formatMonthLabel(monthKey)}?\n\nIsso removerá ${parts.join(' e ')} (inclusive pagos ou manuais).`,
+        `Zerar completamente a fatura de ${formatMonthLabel(monthKey)}?\n\nIsso removerá ${parts.join(', ')} (inclusive pagos ou manuais).`,
       )
     ) {
       return
     }
 
     const nextCardItems = cardItems.filter((it) => it.monthKey !== monthKey)
+    const nextCardSummaries = cardSummaries.filter((s) => s.monthKey !== monthKey)
     const removeIds = new Set(cardTxsInMonth.map((t) => t.id))
     const nextTransactions = transactions.filter((t) => !removeIds.has(t.id))
 
     setCardItems(nextCardItems)
+    setCardSummaries(nextCardSummaries)
     setTransactions(nextTransactions)
 
-    showToast(`Fatura de ${formatMonthLabel(monthKey)} zerada completamente (itens + Painel).`)
+    showToast(`Fatura de ${formatMonthLabel(monthKey)} zerada completamente.`)
   }
 
   function handlePurgeBeforeDecember2026() {
@@ -2167,7 +2225,9 @@ export default function App() {
               onProjectFixed12={handleProjectAllFixedFor12Months}
               onCopyPreviousFixed={handleCopyFixedFromPreviousMonth}
               onExportCsv={() => exportMonthCsv(monthKey, monthTransactions, categories)}
-              onExportJson={() => exportBackupJson(categories, transactions, cardItems)}
+              onExportJson={() =>
+                exportBackupJson(categories, transactions, cardItems, cardSummaries)
+              }
               onRestoreBackup={() => fileInputRef.current?.click()}
               onPurgeOldMonths={handlePurgeBeforeDecember2026}
             />
@@ -2178,6 +2238,7 @@ export default function App() {
               cardTransaction={
                 [...creditCardsInMonth].sort((a, b) => b.amount - a.amount)[0] ?? null
               }
+              cardSummary={cardSummaries.find((s) => s.monthKey === monthKey) ?? null}
               items={monthCardItems}
               otherMonthsWithCardItems={otherMonthsWithCardItems}
               showAddForm={showCardAddForm}
@@ -2242,6 +2303,7 @@ export default function App() {
               <CreditCardSpotlight
                 creditCards={creditCardsInMonth.slice(0, 3)}
                 detailedItemCount={monthCardItems.length}
+                cardSummary={cardSummaries.find((s) => s.monthKey === monthKey) ?? null}
                 onPayCard={(card) => setPayingTransaction(card)}
                 onOpenStatement={() => setActiveView('card_statement')}
               />

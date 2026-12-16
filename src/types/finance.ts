@@ -59,6 +59,35 @@ export interface CreditCardItem {
   createdAt: string
 }
 
+export interface CardStatementSummary {
+  /** ID determinístico por mês da fatura (YYYY-MM). */
+  id: string
+  monthKey: string
+  cardName: string
+  cardBrand?: string
+  /** true = prévia de fatura aberta (print do app); false = fatura fechada */
+  isOpenInvoice: boolean
+  /** Valor total da fatura atual (em reais) */
+  invoiceTotal: number
+  /** Data de vencimento oficial (YYYY-MM-DD) */
+  dueDate?: string
+  /** Melhor dia de compra (YYYY-MM-DD) */
+  bestPurchaseDay?: string
+  /** Fatura atrasada / saldo anterior em aberto */
+  overdueAmount?: number
+  /** Compras à vista */
+  singlePurchasesTotal?: number
+  /** Compras parceladas */
+  installmentPurchasesTotal?: number
+  /** Faturas parceladas */
+  installmentInvoicesTotal?: number
+  /** Créditos e pagamentos (valor negativo ou 0, ex: -400) */
+  creditsAndPayments?: number
+  /** Próximas faturas (comprometido futuro informado pelo banco) */
+  nextInvoicesTotal?: number
+  updatedAt: string
+}
+
 export type DebtType =
   | 'rotativo_cartao'
   | 'cheque_especial'
@@ -112,6 +141,7 @@ export interface BackupData {
   categories: Category[]
   transactions: Transaction[]
   cardItems?: CreditCardItem[]
+  cardSummaries?: CardStatementSummary[]
   debts?: Debt[]
   goals?: Goal[]
 }
