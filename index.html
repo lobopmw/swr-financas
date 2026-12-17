@@ -3,20 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="theme-color" content="#070d1f" />
     <script>
       (function () {
         try {
           var t = localStorage.getItem('swr_financas_theme_v1');
           var el = document.documentElement;
+          var meta = document.querySelector('meta[name="theme-color"]');
           if (t === 'light') {
             el.classList.remove('dark');
             el.style.backgroundColor = '#f1f5f9';
             el.style.colorScheme = 'light';
+            if (meta) meta.setAttribute('content', '#dbeafe');
           } else {
             el.classList.add('dark');
             el.style.backgroundColor = '#070c18';
             el.style.colorScheme = 'dark';
+            if (meta) meta.setAttribute('content', '#070d1f');
           }
         } catch (e) {}
       })();

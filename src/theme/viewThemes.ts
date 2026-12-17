@@ -17,6 +17,10 @@ export interface ViewTheme {
   pageBgLight: string
   /** Fundo da sidebar com leve matiz da seção ativa (modo escuro). */
   sidebarBgDark: string
+  /** Cor da barra de título da janela PWA/navegador (modo escuro). */
+  themeColorDark: string
+  /** Cor da barra de título da janela PWA/navegador (modo claro). */
+  themeColorLight: string
   /** Superfície vidro translúcido dos cards no modo escuro. */
   glassBgDark: string
   /** Borda luminosa sutil dos cards no modo escuro. */
@@ -43,6 +47,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(59,130,246,0.20) 0%, rgba(219,234,254,0.45) 50%, #f1f5f9 100%)',
     sidebarBgDark: '#070c19',
+    themeColorDark: '#070d1f',
+    themeColorLight: '#dbeafe',
     glassBgDark: 'rgba(10, 18, 38, 0.56)',
     glassBorderDark: 'rgba(96, 165, 250, 0.22)',
     heroCardClass:
@@ -64,6 +70,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(14,165,233,0.22) 0%, rgba(224,242,254,0.45) 50%, #f0f9ff 100%)',
     sidebarBgDark: '#060f1a',
+    themeColorDark: '#061321',
+    themeColorLight: '#e0f2fe',
     glassBgDark: 'rgba(8, 22, 38, 0.56)',
     glassBorderDark: 'rgba(56, 189, 248, 0.24)',
     heroCardClass:
@@ -85,6 +93,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(16,185,129,0.20) 0%, rgba(209,250,229,0.45) 50%, #ecfdf5 100%)',
     sidebarBgDark: '#060d0b',
+    themeColorDark: '#041410',
+    themeColorLight: '#d1fae5',
     glassBgDark: 'rgba(5, 22, 17, 0.56)',
     glassBorderDark: 'rgba(52, 211, 153, 0.24)',
     heroCardClass:
@@ -106,6 +116,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(245,158,11,0.20) 0%, rgba(254,243,199,0.50) 50%, #fffbeb 100%)',
     sidebarBgDark: '#100c06',
+    themeColorDark: '#160f06',
+    themeColorLight: '#fef3c7',
     glassBgDark: 'rgba(26, 17, 7, 0.58)',
     glassBorderDark: 'rgba(251, 191, 36, 0.24)',
     heroCardClass:
@@ -127,6 +139,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(168,85,247,0.20) 0%, rgba(243,232,255,0.50) 50%, #faf5ff 100%)',
     sidebarBgDark: '#0b0614',
+    themeColorDark: '#10071f',
+    themeColorLight: '#f3e8ff',
     glassBgDark: 'rgba(20, 9, 36, 0.58)',
     glassBorderDark: 'rgba(192, 132, 252, 0.26)',
     heroCardClass:
@@ -148,6 +162,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(244,63,94,0.18) 0%, rgba(255,228,230,0.50) 50%, #fff1f2 100%)',
     sidebarBgDark: '#0e0609',
+    themeColorDark: '#16060c',
+    themeColorLight: '#ffe4e6',
     glassBgDark: 'rgba(24, 7, 14, 0.58)',
     glassBorderDark: 'rgba(251, 113, 133, 0.26)',
     heroCardClass:
@@ -169,6 +185,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(20,184,166,0.20) 0%, rgba(204,251,241,0.45) 50%, #f0fdfa 100%)',
     sidebarBgDark: '#050e10',
+    themeColorDark: '#041416',
+    themeColorLight: '#ccfbf1',
     glassBgDark: 'rgba(6, 22, 25, 0.56)',
     glassBorderDark: 'rgba(45, 212, 191, 0.24)',
     heroCardClass:
@@ -190,6 +208,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(6,182,212,0.20) 0%, rgba(207,250,254,0.50) 50%, #ecfeff 100%)',
     sidebarBgDark: '#050e14',
+    themeColorDark: '#04131a',
+    themeColorLight: '#cffafe',
     glassBgDark: 'rgba(6, 20, 29, 0.56)',
     glassBorderDark: 'rgba(34, 211, 238, 0.24)',
     heroCardClass:
@@ -211,6 +231,8 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     pageBgLight:
       'radial-gradient(ellipse 85% 65% at 50% 0%, rgba(99,102,241,0.18) 0%, rgba(224,231,255,0.50) 50%, #eef2ff 100%)',
     sidebarBgDark: '#080a17',
+    themeColorDark: '#090b1d',
+    themeColorLight: '#e0e7ff',
     glassBgDark: 'rgba(13, 16, 38, 0.58)',
     glassBorderDark: 'rgba(129, 140, 248, 0.25)',
     heroCardClass:

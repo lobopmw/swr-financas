@@ -194,6 +194,21 @@ export default function App() {
     el.style.colorScheme = theme === 'dark' ? 'dark' : 'light'
   }, [theme])
 
+  // Atualiza a cor da barra superior da janela PWA/Desktop conforme a paleta do menu ativo
+  useEffect(() => {
+    const color =
+      theme === 'dark'
+        ? VIEW_THEMES[activeView].themeColorDark
+        : VIEW_THEMES[activeView].themeColorLight
+    let meta = document.querySelector('meta[name="theme-color"]')
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.setAttribute('name', 'theme-color')
+      document.head.appendChild(meta)
+    }
+    meta.setAttribute('content', color)
+  }, [activeView, theme])
+
   useEffect(() => {
     if (!authSession) {
       setAuthChecking(false)
