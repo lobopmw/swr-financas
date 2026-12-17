@@ -4,7 +4,7 @@
   "description": "Gestão financeira mensal da família com controle de vencimentos e cartão de crédito",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
+  "background_color": "#070c18",
   "theme_color": "#0f766e",
   "icons": [
     {

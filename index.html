@@ -1,9 +1,26 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="dark" style="background-color:#070c18;color-scheme:dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0f766e" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('swr_financas_theme_v1');
+          var el = document.documentElement;
+          if (t === 'light') {
+            el.classList.remove('dark');
+            el.style.backgroundColor = '#f1f5f9';
+            el.style.colorScheme = 'light';
+          } else {
+            el.classList.add('dark');
+            el.style.backgroundColor = '#070c18';
+            el.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -13,7 +30,7 @@
     <link rel="manifest" href="./manifest.json" />
     <title>SWR Finanças</title>
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+  <body class="bg-slate-50 text-slate-900 antialiased dark:bg-[#070c18] dark:text-slate-100" style="background-color:inherit">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

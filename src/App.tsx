@@ -188,7 +188,10 @@ export default function App() {
 
   useEffect(() => {
     saveTheme(theme)
-    document.documentElement.classList.toggle('dark', theme === 'dark')
+    const el = document.documentElement
+    el.classList.toggle('dark', theme === 'dark')
+    el.style.backgroundColor = theme === 'dark' ? '#070c18' : '#f1f5f9'
+    el.style.colorScheme = theme === 'dark' ? 'dark' : 'light'
   }, [theme])
 
   useEffect(() => {
