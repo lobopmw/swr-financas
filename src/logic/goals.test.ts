@@ -3,7 +3,9 @@ import { describe, it } from 'node:test'
 import {
   computeEmergencyFundTarget,
   computeSavingsRecommendation,
+  monthsBetween,
   simulateGoalContributions,
+  simulateGoalWithYield,
   sortGoalsByPriority,
 } from './goals.ts'
 import type { Debt, Goal, Transaction } from '../types/finance.ts'
@@ -109,5 +111,28 @@ describe('goals (metas e reserva de emergência em centavos inteiros)', () => {
     assert.equal(rec.tiers[1].monthlyCents, 150_000) // 10% = R$ 1.500
     assert.equal(rec.tiers[2].monthlyCents, 300_000) // 20% = R$ 3.000
     assert.equal(rec.suggestedFrequency, 'quinzenal')
+  })
+
+  it('simula meta com rendimento seguro (centavos + bps) e calcula aporte exato para o prazo', () => {
+    assert.equal(monthsBetween('2027-01', '2030-01'), 36)
+    // Meta de R$ 30.000 em 36 meses com 0,85%/mês (85 bps)
+    const sim = simulateGoalWithYield(
+      { targetCents: 3_000_000, savedCents: 0, deadlineMonth: '2030-01' },
+      80_000, // R$ 800/mês
+      85,
+      '2027-01',
+    )
+    assert.equal(sim.monthsUntilDeadline, 36)
+    assert.equal(sim.monthsWithoutYield, 38)
+    // Com juros de 0,85%/mês, R$ 800/mês chega ANTES dos 36 meses!
+    assert.ok(sim.monthsWithYield !== null && sim.monthsWithYield < 36)
+    assert.equal(sim.meetsDeadlineWithYield, true)
+    assert.ok(sim.totalInterestEarnedCents > 0)
+    // Aporte exato para bater em 36 meses com rendimento é menor que sem rendimento (R$ 833,34)
+    assert.equal(sim.requiredMonthlyNoYieldCents, 83_334)
+    assert.ok(
+      sim.requiredMonthlyWithYieldCents !== null &&
+        sim.requiredMonthlyWithYieldCents < sim.requiredMonthlyNoYieldCents,
+    )
   })
 })

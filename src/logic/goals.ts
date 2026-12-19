@@ -244,3 +244,165 @@ export function computeSavingsRecommendation(
     ],
   }
 }
+
+export interface GoalYieldSimulation {
+  monthsUntilDeadline: number | null
+  monthsWithoutYield: number | null
+  monthsWithYield: number | null
+  estimatedMonthWithoutYield: string | null
+  estimatedMonthWithYield: string | null
+  meetsDeadlineWithYield: boolean | null
+  /** Quanto sai do bolso do usuário até atingir a meta (com rendimento). */
+  totalDepositedCents: number
+  /** Quanto os juros compostos rendem até atingir a meta. */
+  totalInterestEarnedCents: number
+  /** Valor acumulado exatamente na data-limite (se houver prazo). */
+  projectedAtDeadlineCents: number | null
+  /** Quanto do valor na data-limite veio apenas dos juros. */
+  projectedInterestAtDeadlineCents: number | null
+  /** Valor mensal necessário SEM rendimento para bater o prazo exato. */
+  requiredMonthlyNoYieldCents: number | null
+  /** Valor mensal necessário COM rendimento seguro para bater o prazo exato. */
+  requiredMonthlyWithYieldCents: number | null
+}
+
+/** Diferença em meses entre startMonthKey (YYYY-MM) e endMonthKey (YYYY-MM). */
+export function monthsBetween(startMonthKey: string, endMonthKey: string): number {
+  const [sy, sm] = startMonthKey.split('-').map(Number)
+  const [ey, em] = endMonthKey.split('-').map(Number)
+  if (!Number.isFinite(sy) || !Number.isFinite(sm) || !Number.isFinite(ey) || !Number.isFinite(em)) {
+    return 0
+  }
+  return (ey - sy) * 12 + (em - sm)
+}
+
+function addMonthlyInterestCents(balanceCents: number, monthlyRateBps: number): number {
+  if (balanceCents <= 0 || monthlyRateBps <= 0) return 0
+  const num = BigInt(balanceCents) * BigInt(monthlyRateBps)
+  // Arredondamento half-up em centavos inteiros
+  return Number((num + 5000n) / 10000n)
+}
+
+function projectBalanceCents(
+  initialSavedCents: number,
+  monthlyDepositCents: number,
+  monthlyRateBps: number,
+  months: number,
+): { finalBalanceCents: number; totalDepositedCents: number; totalInterestCents: number } {
+  let balance = Math.max(0, initialSavedCents)
+  let deposited = 0
+  let interest = 0
+  for (let i = 0; i < months; i++) {
+    const gain = addMonthlyInterestCents(balance, monthlyRateBps)
+    balance += gain + monthlyDepositCents
+    interest += gain
+    deposited += monthlyDepositCents
+  }
+  return { finalBalanceCents: balance, totalDepositedCents: deposited, totalInterestCents: interest }
+}
+
+/**
+ * Simula uma meta comparando "só guardando" vs. "rendendo em renda fixa segura"
+ * usando aritmética 100% em centavos inteiros + basis points (ex: 85 bps = 0,85%/mês).
+ */
+export function simulateGoalWithYield(
+  goal: Pick<Goal, 'targetCents' | 'savedCents' | 'deadlineMonth'>,
+  monthlyDepositCents: number,
+  monthlyRateBps: number,
+  startMonthKey: string,
+): GoalYieldSimulation {
+  const target = Math.max(0, goal.targetCents)
+  const saved = Math.max(0, goal.savedCents)
+  const remaining = Math.max(0, target - saved)
+  const deposit = Math.max(0, Math.round(monthlyDepositCents))
+  const rateBps = Math.max(0, Math.round(monthlyRateBps))
+
+  const monthsUntilDeadline =
+    goal.deadlineMonth && /^\d{4}-\d{2}$/.test(goal.deadlineMonth)
+      ? Math.max(0, monthsBetween(startMonthKey, goal.deadlineMonth))
+      : null
+
+  const monthsWithoutYield =
+    remaining === 0 ? 0 : deposit > 0 ? Math.ceil(remaining / deposit) : null
+  const estimatedMonthWithoutYield =
+    monthsWithoutYield !== null ? shiftMonth(startMonthKey, monthsWithoutYield) : null
+
+  let monthsWithYield: number | null = null
+  let totalDepositedCents = 0
+  let totalInterestEarnedCents = 0
+
+  if (remaining === 0) {
+    monthsWithYield = 0
+  } else if (deposit > 0 || (saved > 0 && rateBps > 0)) {
+    let balance = saved
+    let deposited = 0
+    let interest = 0
+    const MAX_MONTHS = 600 // 50 anos
+    for (let m = 1; m <= MAX_MONTHS; m++) {
+      const gain = addMonthlyInterestCents(balance, rateBps)
+      balance += gain + deposit
+      interest += gain
+      deposited += deposit
+      if (balance >= target) {
+        monthsWithYield = m
+        totalDepositedCents = deposited
+        totalInterestEarnedCents = interest
+        break
+      }
+    }
+  }
+
+  const estimatedMonthWithYield =
+    monthsWithYield !== null ? shiftMonth(startMonthKey, monthsWithYield) : null
+  const meetsDeadlineWithYield =
+    goal.deadlineMonth && estimatedMonthWithYield
+      ? estimatedMonthWithYield <= goal.deadlineMonth
+      : null
+
+  let projectedAtDeadlineCents: number | null = null
+  let projectedInterestAtDeadlineCents: number | null = null
+  let requiredMonthlyNoYieldCents: number | null = null
+  let requiredMonthlyWithYieldCents: number | null = null
+
+  if (monthsUntilDeadline !== null && monthsUntilDeadline > 0) {
+    const proj = projectBalanceCents(saved, deposit, rateBps, monthsUntilDeadline)
+    projectedAtDeadlineCents = proj.finalBalanceCents
+    projectedInterestAtDeadlineCents = proj.totalInterestCents
+
+    requiredMonthlyNoYieldCents =
+      remaining === 0 ? 0 : Math.ceil(remaining / monthsUntilDeadline)
+
+    // Busca binária exata em centavos para encontrar o menor aporte mensal que atinge o alvo no prazo
+    if (remaining === 0) {
+      requiredMonthlyWithYieldCents = 0
+    } else {
+      let lo = 0
+      let hi = requiredMonthlyNoYieldCents
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2)
+        const test = projectBalanceCents(saved, mid, rateBps, monthsUntilDeadline)
+        if (test.finalBalanceCents >= target) {
+          hi = mid
+        } else {
+          lo = mid + 1
+        }
+      }
+      requiredMonthlyWithYieldCents = lo
+    }
+  }
+
+  return {
+    monthsUntilDeadline,
+    monthsWithoutYield,
+    monthsWithYield,
+    estimatedMonthWithoutYield,
+    estimatedMonthWithYield,
+    meetsDeadlineWithYield,
+    totalDepositedCents,
+    totalInterestEarnedCents,
+    projectedAtDeadlineCents,
+    projectedInterestAtDeadlineCents,
+    requiredMonthlyNoYieldCents,
+    requiredMonthlyWithYieldCents,
+  }
+}
