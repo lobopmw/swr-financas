@@ -31,7 +31,7 @@ import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAs
 import { AppsAndUpdatesView } from './components/AppsAndUpdatesView'
 import { AuthGateScreen } from './components/AuthGateScreen'
 import { BudgetMiniCard, BudgetsView } from './components/BudgetsView'
-import { CalendarView } from './components/CalendarView'
+import { AgendaView } from './components/AgendaView'
 import { MonthReportCard } from './components/MonthReportCard'
 import { setCategoryBudget } from './logic/budget'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
@@ -70,6 +70,7 @@ import {
   loadCategories,
   loadDebts,
   loadGoals,
+  loadNotes,
   loadTheme,
   loadTransactions,
   loadWebAlertsEnabled,
@@ -80,6 +81,7 @@ import {
   saveCategories,
   saveDebts,
   saveGoals,
+  saveNotes,
   saveTheme,
   saveTransactions,
   saveWebAlertsEnabled,
@@ -109,6 +111,7 @@ import type {
   Category,
   CreditCardItem,
   Debt,
+  FinanceNote,
   Goal,
   Transaction,
   TransactionType,
@@ -160,6 +163,7 @@ export default function App() {
   const [cardSummaries, setCardSummaries] = useState<CardStatementSummary[]>(loadCardSummaries)
   const [debts, setDebts] = useState<Debt[]>(loadDebts)
   const [goals, setGoals] = useState<Goal[]>(loadGoals)
+  const [notes, setNotes] = useState<FinanceNote[]>(loadNotes)
   const [theme, setTheme] = useState<'light' | 'dark'>(loadTheme)
   const [webAlertsEnabled, setWebAlertsEnabled] = useState<boolean>(loadWebAlertsEnabled)
   const [notificationPermission, setNotificationPermission] = useState<
@@ -262,6 +266,7 @@ export default function App() {
     cardSummaries,
     debts,
     goals,
+    notes,
     avatarDataUrl: avatarDataUrl || undefined,
   })
   localSnapRef.current = {
@@ -273,6 +278,7 @@ export default function App() {
     cardSummaries,
     debts,
     goals,
+    notes,
     avatarDataUrl: avatarDataUrl || undefined,
   }
   const syncRunningRef = useRef(false)
@@ -306,6 +312,7 @@ export default function App() {
         setCardSummaries(Array.isArray(next.cardSummaries) ? next.cardSummaries : [])
         setDebts(Array.isArray(next.debts) ? next.debts : [])
         setGoals(Array.isArray(next.goals) ? next.goals : [])
+        setNotes(Array.isArray(next.notes) ? next.notes : [])
         setAvatarDataUrl(next.avatarDataUrl ?? '')
         return true
       },
@@ -373,6 +380,104 @@ export default function App() {
     saveGoals(goals)
   }, [goals])
 
+  useEffect(() => {
+    saveNotes(notes)
+  }, [notes])
+
+  function handleSaveNote(
+    data: Omit<FinanceNote, 'id' | 'createdAt' | 'updatedAt'>,
+    editingId?: string,
+  ) {
+    const nowIso = new Date().toISOString()
+    if (editingId) {
+      setNotes((prev) =>
+        prev.map((n) => (n.id === editingId ? { ...n, ...data, updatedAt: nowIso } : n)),
+      )
+      showToast('Post-it atualizado.')
+    } else {
+      const created: FinanceNote = {
+        ...data,
+        id: crypto.randomUUID(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }
+      setNotes((prev) => [created, ...prev])
+      showToast('Post-it colado na Agenda!')
+    }
+  }
+
+  function handleDeleteNote(id: string) {
+    setNotes((prev) => prev.filter((n) => n.id !== id))
+    showToast('Post-it removido.')
+  }
+
+  function handleToggleNotePin(id: string) {
+    const nowIso = new Date().toISOString()
+    setNotes((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, pinned: !n.pinned, updatedAt: nowIso } : n)),
+    )
+  }
+
+  function handleToggleNoteDone(id: string) {
+    const nowIso = new Date().toISOString()
+    setNotes((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, done: !n.done, updatedAt: nowIso } : n)),
+    )
+  }
+
+  function handleToggleNoteChecklist(noteId: string, itemId: string) {
+    const nowIso = new Date().toISOString()
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === noteId
+          ? {
+              ...n,
+              checklist: n.checklist.map((c) =>
+                c.id === itemId ? { ...c, done: !c.done } : c,
+              ),
+              updatedAt: nowIso,
+            }
+          : n,
+      ),
+    )
+  }
+
+  function handleLaunchNoteAsTransaction(note: FinanceNote) {
+    let amount = note.estimatedCents ? note.estimatedCents / 100 : 0
+    if (amount <= 0) {
+      const raw = window.prompt(`Qual o valor para lançar "${note.title}" no mês? (R$)`, '0,00')
+      if (!raw) return
+      const parsed = Number(raw.replace(/\./g, '').replace(',', '.').trim())
+      if (!Number.isFinite(parsed) || parsed <= 0) return
+      amount = Math.round(parsed * 100) / 100
+    }
+    const nowIso = new Date().toISOString()
+    const today = new Date().toISOString().slice(0, 10)
+    const txDate = today.startsWith(monthKey) ? today : `${monthKey}-10`
+    const inferredCat = inferFinanceCategoryId(
+      `${note.title} ${note.categoryLabel ?? ''}`,
+      'expense',
+      categories.filter((c) => c.type === 'expense' && c.active && c.id !== 'exp-cartao'),
+    )
+    const createdTx: Transaction = {
+      id: crypto.randomUUID(),
+      type: 'expense',
+      amount,
+      description: note.title,
+      categoryId: inferredCat,
+      date: txDate,
+      status: 'pending',
+      isFixed: false,
+      isCreditCard: false,
+      createdAt: nowIso,
+    }
+    setTransactions((prev) => [createdTx, ...prev])
+    setNotes((prev) =>
+      prev.map((n) => (n.id === note.id ? { ...n, done: true, updatedAt: nowIso } : n)),
+    )
+    showToast(`"${note.title}" (${formatCurrency(amount)}) lançado em ${formatMonthLabel(monthKey)}!`)
+  }
+
   function handleSaveGoal(data: Omit<Goal, 'id' | 'createdAt'>, editingId?: string) {
     if (editingId) {
       setGoals((prev) => prev.map((g) => (g.id === editingId ? { ...g, ...data } : g)))
@@ -435,7 +540,7 @@ export default function App() {
     if (!isAuthorized || !initialCloudPullDoneRef.current) return
     const timer = window.setTimeout(() => void runCloudSync(), 1200)
     return () => window.clearTimeout(timer)
-  }, [categories, transactions, avatarDataUrl, cardItems, cardSummaries, debts, goals, isAuthorized, runCloudSync])
+  }, [categories, transactions, avatarDataUrl, cardItems, cardSummaries, debts, goals, notes, isAuthorized, runCloudSync])
 
   useEffect(() => {
     saveWebAlertsEnabled(webAlertsEnabled)
@@ -1646,7 +1751,12 @@ export default function App() {
               >
                 <CalendarDays className="h-3.5 w-3.5" />
               </span>
-              Calendário
+              <span className="flex-1 text-left">Agenda</span>
+              {notes.filter((n) => !n.done).length > 0 && (
+                <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                  {notes.filter((n) => !n.done).length}
+                </span>
+              )}
             </button>
 
             <button
@@ -2194,11 +2304,18 @@ export default function App() {
               }}
             />
           ) : activeView === 'calendar' ? (
-            <CalendarView
+            <AgendaView
               transactions={transactions}
               categories={categories}
               monthKey={monthKey}
+              notes={notes}
               onPay={(tx) => setPayingTransaction(tx)}
+              onSaveNote={handleSaveNote}
+              onDeleteNote={handleDeleteNote}
+              onTogglePin={handleToggleNotePin}
+              onToggleDone={handleToggleNoteDone}
+              onToggleChecklistItem={handleToggleNoteChecklist}
+              onLaunchAsTransaction={handleLaunchNoteAsTransaction}
             />
           ) : activeView === 'hidden_expenses' ? (
             <HiddenExpensesView

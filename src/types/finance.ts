@@ -135,6 +135,30 @@ export interface Goal {
   createdAt: string
 }
 
+export type NoteColor = 'amber' | 'sky' | 'emerald' | 'violet' | 'rose'
+
+export interface NoteChecklistItem {
+  id: string
+  text: string
+  done: boolean
+}
+
+export interface FinanceNote {
+  id: string
+  title: string
+  body?: string
+  color: NoteColor
+  categoryLabel?: string
+  targetLabel?: string
+  /** Valor estimado em centavos inteiros (opcional). */
+  estimatedCents?: number
+  pinned: boolean
+  done: boolean
+  checklist: NoteChecklistItem[]
+  createdAt: string
+  updatedAt: string
+}
+
 export interface BackupData {
   version: number
   exportedAt: string
@@ -144,4 +168,5 @@ export interface BackupData {
   cardSummaries?: CardStatementSummary[]
   debts?: Debt[]
   goals?: Goal[]
+  notes?: FinanceNote[]
 }

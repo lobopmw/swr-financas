@@ -110,7 +110,7 @@ export const VIEW_THEMES: Record<ActiveViewId, ViewTheme> = {
     navIconIdleClass: 'bg-emerald-500/12 text-emerald-500 dark:bg-emerald-500/15 dark:text-emerald-400',
   },
   calendar: {
-    title: 'Calendário de vencimentos',
+    title: 'Agenda',
     pageBgDark:
       'radial-gradient(ellipse 85% 65% at 52% 18%, rgba(217,119,6,0.42) 0%, rgba(180,83,9,0.20) 45%, rgba(20,13,5,0.96) 85%), linear-gradient(160deg, #160f06 0%, #281a08 50%, #0f0a04 100%)',
     pageBgLight:

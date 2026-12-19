@@ -6,6 +6,7 @@ import type {
   Category,
   CreditCardItem,
   Debt,
+  FinanceNote,
   Goal,
   Transaction,
 } from '../types/finance'
@@ -16,6 +17,7 @@ const CARD_ITEMS_KEY = 'swr_financas_card_items_v1'
 const CARD_SUMMARIES_KEY = 'swr_financas_card_summaries_v1'
 const DEBTS_KEY = 'swr_financas_debts_v1'
 const GOALS_KEY = 'swr_financas_goals_v1'
+const NOTES_KEY = 'swr_financas_notes_v1'
 const THEME_KEY = 'swr_financas_theme_v1'
 const NOTIFY_KEY = 'swr_financas_web_alerts_v1'
 const AVATAR_KEY = 'swr_financas_avatar_v1'
@@ -110,6 +112,21 @@ export function loadGoals(): Goal[] {
 
 export function saveGoals(goals: Goal[]): void {
   localStorage.setItem(GOALS_KEY, JSON.stringify(goals))
+}
+
+export function loadNotes(): FinanceNote[] {
+  try {
+    const raw = localStorage.getItem(NOTES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as FinanceNote[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function saveNotes(notes: FinanceNote[]): void {
+  localStorage.setItem(NOTES_KEY, JSON.stringify(notes))
 }
 
 export function loadTheme(): 'light' | 'dark' {
