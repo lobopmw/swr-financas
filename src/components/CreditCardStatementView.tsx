@@ -144,6 +144,41 @@ export function CreditCardStatementView({
   const isOpenPreview = Boolean(cardSummary?.isOpenInvoice)
   const hasDifference =
     !isOpenPreview && items.length > 0 && Math.abs(stats.total - panelTotal) > 0.01
+  const heroTotal = panelTotal > 0 ? panelTotal : stats.total
+  const dueDateDisplay = (cardTransaction?.date || cardSummary?.dueDate || '')
+    .split('-')
+    .reverse()
+    .join('/')
+  const bestDayDisplay = cardSummary?.bestPurchaseDay
+    ? cardSummary.bestPurchaseDay.split('-').reverse().slice(0, 2).join('/')
+    : null
+
+  const useSummaryBreakdown = Boolean(
+    cardSummary &&
+      (cardSummary.singlePurchasesTotal != null ||
+        cardSummary.installmentPurchasesTotal != null ||
+        cardSummary.installmentInvoicesTotal != null),
+  )
+  const singleDisplay = useSummaryBreakdown
+    ? (cardSummary?.singlePurchasesTotal ?? 0)
+    : stats.singleTotal
+  const singlePctDisplay =
+    heroTotal > 0 ? Math.min(100, Math.round((singleDisplay / heroTotal) * 100)) : 0
+
+  const parcPurchasesDisplay = cardSummary?.installmentPurchasesTotal ?? 0
+  const parcInvoicesDisplay = cardSummary?.installmentInvoicesTotal ?? 0
+  const parcTotalDisplay = useSummaryBreakdown
+    ? Math.round((parcPurchasesDisplay + parcInvoicesDisplay) * 100) / 100
+    : stats.installmentTotal
+  const parcPctDisplay =
+    heroTotal > 0 ? Math.min(100, Math.round((parcTotalDisplay / heroTotal) * 100)) : 0
+
+  const futureTotalDisplay =
+    cardSummary?.nextInvoicesTotal != null
+      ? cardSummary.nextInvoicesTotal
+      : futureInstallments.totalFutureCommitted > 0
+        ? futureInstallments.totalFutureCommitted
+        : null
 
   const filteredItems = useMemo(() => {
     const list = enrichedItems.filter(({ item, installmentInfo }) => {
@@ -228,420 +263,285 @@ export function CreditCardStatementView({
 
   return (
     <div className="space-y-5">
-      {/* Banner consolidado da Fatura */}
-      <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 p-5 text-white shadow-md dark:border-blue-500/25 sm:p-6">
-        <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-semibold text-blue-200">
-                <CreditCard className="h-3.5 w-3.5" />
-                Detalhamento da Fatura
+      {/* Barra compacta do cartão + ações principais (Alternativa C — Cockpit) */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-sky-200/80 bg-white px-5 py-4 shadow-xs dark:border-sky-500/25 dark:bg-[#0d1424] xl:flex-row xl:items-center xl:justify-between">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
+              <CreditCard className="h-4 w-4 text-sky-500" />
+              {cardName}
+            </span>
+            <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-white dark:bg-white dark:text-blue-950">
+              {cardTransaction?.cardBrand ?? cardSummary?.cardBrand ?? 'VISA'}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                cardTransaction?.status === 'paid'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : isOpenPreview
+                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              {cardTransaction?.status === 'paid'
+                ? 'Fatura paga'
+                : isOpenPreview
+                  ? 'Fatura aberta (prévia)'
+                  : 'Fatura fechada'}
+            </span>
+            {items.length > 0 && (
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                · {items.length} {items.length === 1 ? 'item detalhado' : 'itens detalhados'} (
+                <strong className="tabular-nums text-slate-700 dark:text-slate-200">
+                  {formatCurrency(stats.total)}
+                </strong>
+                )
               </span>
-              <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-extrabold text-blue-900">
-                {cardTransaction?.cardBrand ?? 'VISA'}
-              </span>
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
-                {formatMonthLabel(monthKey)}
-              </span>
-              {cardTransaction && (
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    cardTransaction.status === 'paid'
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : isOpenPreview
-                        ? 'bg-sky-500/25 text-sky-200'
-                        : 'bg-amber-500/20 text-amber-200'
-                  }`}
-                >
-                  {cardTransaction.status === 'paid'
-                    ? 'Fatura paga'
-                    : isOpenPreview
-                      ? 'Fatura aberta (prévia)'
-                      : 'Em aberto'}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-8">
-              <div>
-                <h2 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                  {cardName}
-                </h2>
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
-                  {(cardTransaction?.date || cardSummary?.dueDate) && (
-                    <span>
-                      Vencimento:{' '}
-                      <strong className="text-white">
-                        {(cardTransaction?.date || cardSummary?.dueDate || '')
-                          .split('-')
-                          .reverse()
-                          .join('/')}
-                      </strong>
-                    </span>
-                  )}
-                  <span>
-                    Itens detalhados ({items.length}):{' '}
-                    <strong className="text-teal-300 tabular-nums">{formatCurrency(stats.total)}</strong>
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-white/15 bg-white/8 px-4 py-2.5 backdrop-blur-xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-200/90">
-                  {cardTransaction?.status === 'paid'
-                    ? 'Total pago da fatura'
-                    : isOpenPreview
-                      ? 'Total da fatura (prévia)'
-                      : 'Total da fatura fechada'}
-                </p>
-                <p className="mt-0.5 text-3xl font-extrabold tracking-tight text-white tabular-nums sm:text-4xl">
-                  {formatCurrency(panelTotal > 0 ? panelTotal : stats.total)}
-                </p>
-              </div>
-            </div>
-
-            {cardTransaction?.rolloverNote && (
-              <p className="inline-flex items-center gap-1.5 rounded-lg bg-blue-500/20 px-2.5 py-1 text-xs text-blue-100">
-                {cardTransaction.rolloverNote}
-              </p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          {cardTransaction?.rolloverNote && (
+            <p className="inline-flex items-center gap-1.5 rounded-lg bg-blue-500/12 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-200">
+              {cardTransaction.rolloverNote}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenImportPdf}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-sky-500 md:hidden"
+          >
+            <FileUp className="h-3.5 w-3.5" />
+            Importar fatura
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleAddForm}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Lançar manual
+          </button>
+
+          {(items.length > 0 || Boolean(cardTransaction) || Boolean(cardSummary)) && (
             <button
               type="button"
-              onClick={onOpenImportPdf}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-400"
+              onClick={onClearMonthCardItems}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-300"
             >
-              <FileUp className="h-3.5 w-3.5" />
-              Importar fatura (PDF)
+              <Trash2 className="h-3.5 w-3.5" />
+              Limpar fatura
             </button>
+          )}
 
+          {hasDifference && cardTransaction?.status !== 'paid' && (
             <button
               type="button"
-              onClick={onToggleAddForm}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+              onClick={() => onSyncTotalToMonthly(stats.total)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Lançar manual
+              <RefreshCw className="h-3.5 w-3.5" />
+              Atualizar Painel ({formatCurrency(stats.total)})
             </button>
+          )}
 
-            {(items.length > 0 || Boolean(cardTransaction) || Boolean(cardSummary)) && (
-              <button
-                type="button"
-                onClick={onClearMonthCardItems}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 px-3 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/30"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Limpar fatura
-              </button>
+          {cardTransaction && cardTransaction.status !== 'paid' && (
+            <button
+              type="button"
+              onClick={() => onPayCard(cardTransaction)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-sm shadow-teal-500/25 transition hover:from-emerald-400 hover:to-teal-400"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Pagar fatura
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Cockpit: 4 Cards Principais Grandes */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Card 1: Total da Fatura (Destaque principal) */}
+        <div className="flex flex-col justify-between rounded-2xl border border-sky-400/45 bg-gradient-to-br from-sky-600/20 via-blue-700/15 to-slate-900/40 p-5 shadow-md dark:border-sky-400/40 dark:bg-[#0b1f38]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              {cardTransaction?.status === 'paid'
+                ? 'Total pago da fatura'
+                : isOpenPreview
+                  ? 'Total da fatura (prévia)'
+                  : 'Total da fatura'}
+            </span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/35">
+              <Receipt className="h-4 w-4" />
+            </span>
+          </div>
+
+          <p className="mt-3 text-3xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white">
+            {formatCurrency(heroTotal)}
+          </p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-sky-500/20 pt-2.5 text-[11px] font-medium text-slate-600 dark:text-sky-200/85">
+            {dueDateDisplay && <span>Vencimento: {dueDateDisplay}</span>}
+            {bestDayDisplay && <span>· Melhor dia: {bestDayDisplay}</span>}
+            {!dueDateDisplay && !bestDayDisplay && <span>{formatMonthLabel(monthKey)}</span>}
+          </div>
+        </div>
+
+        {/* Card 2: Compras à Vista */}
+        <button
+          type="button"
+          onClick={() => {
+            if (items.length > 0) {
+              setPurchaseFilter((f) => (f === 'single' ? 'all' : 'single'))
+            }
+          }}
+          className={`flex flex-col justify-between rounded-2xl border p-5 text-left transition ${
+            purchaseFilter === 'single'
+              ? 'border-emerald-400 bg-emerald-500/15 ring-1 ring-emerald-400/40'
+              : 'border-slate-200 bg-white hover:border-emerald-400/50 dark:border-emerald-500/25 dark:bg-[#0d1424]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              Compras à vista
+            </span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/30">
+              <CreditCard className="h-4 w-4" />
+            </span>
+          </div>
+
+          <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-3xl">
+            {formatCurrency(singleDisplay)}
+          </p>
+
+          <div className="mt-3 space-y-1.5">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all"
+                style={{ width: `${singlePctDisplay}%` }}
+              />
+            </div>
+            <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              {singlePctDisplay}% da fatura atual
+              {!useSummaryBreakdown && items.length > 0
+                ? ` · ${stats.singleCount} ${stats.singleCount === 1 ? 'compra' : 'compras'}`
+                : ''}
+            </p>
+          </div>
+        </button>
+
+        {/* Card 3: Total Parcelado no Mês */}
+        <button
+          type="button"
+          onClick={() => {
+            if (items.length > 0) {
+              setPurchaseFilter((f) => (f === 'installments' ? 'all' : 'installments'))
+            }
+          }}
+          className={`flex flex-col justify-between rounded-2xl border p-5 text-left transition ${
+            purchaseFilter === 'installments'
+              ? 'border-violet-400 bg-violet-500/15 ring-1 ring-violet-400/40'
+              : 'border-slate-200 bg-white hover:border-violet-400/50 dark:border-violet-500/25 dark:bg-[#0d1424]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+              Total parcelado no mês
+            </span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-violet-500/30">
+              <Layers className="h-4 w-4" />
+            </span>
+          </div>
+
+          <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-3xl">
+            {formatCurrency(parcTotalDisplay)}
+          </p>
+
+          <div className="mt-3 border-t border-slate-200/70 pt-2.5 text-[11px] dark:border-white/10">
+            {useSummaryBreakdown ? (
+              <div className="flex flex-wrap items-center justify-between gap-1 text-slate-600 dark:text-slate-300">
+                <span>
+                  Compras:{' '}
+                  <strong className="tabular-nums text-violet-600 dark:text-violet-300">
+                    {formatCurrency(parcPurchasesDisplay)}
+                  </strong>
+                </span>
+                <span>
+                  Faturas:{' '}
+                  <strong className="tabular-nums text-rose-600 dark:text-rose-300">
+                    {formatCurrency(parcInvoicesDisplay)}
+                  </strong>
+                </span>
+              </div>
+            ) : (
+              <p className="font-medium text-violet-600 dark:text-violet-300">
+                {stats.installmentCount}{' '}
+                {stats.installmentCount === 1 ? 'parcela' : 'parcelas'} ({parcPctDisplay}% da fatura)
+              </p>
             )}
+          </div>
+        </button>
 
-            {hasDifference && cardTransaction?.status !== 'paid' && (
-              <button
-                type="button"
-                onClick={() => onSyncTotalToMonthly(stats.total)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Atualizar fatura no Painel ({formatCurrency(stats.total)})
-              </button>
-            )}
+        {/* Card 4: Próximas Faturas (ou Maior Compra quando não houver comprometimento futuro) */}
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-amber-500/25 dark:bg-[#0d1424]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+              {futureTotalDisplay != null ? 'Próximas faturas' : 'Maior compra'}
+            </span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/30">
+              {futureTotalDisplay != null ? (
+                <CalendarClock className="h-4 w-4" />
+              ) : (
+                <TrendingUp className="h-4 w-4" />
+              )}
+            </span>
+          </div>
 
-            {cardTransaction && cardTransaction.status !== 'paid' && (
-              <button
-                type="button"
-                onClick={() => onPayCard(cardTransaction)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-400 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-teal-300"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                Pagar fatura
-              </button>
+          <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-3xl">
+            {futureTotalDisplay != null
+              ? formatCurrency(futureTotalDisplay)
+              : stats.biggest
+                ? formatCurrency(stats.biggest.amount)
+                : '—'}
+          </p>
+
+          <div className="mt-3 border-t border-slate-200/70 pt-2.5 text-[11px] dark:border-white/10">
+            {cardSummary &&
+            (cardSummary.overdueAmount != null || cardSummary.creditsAndPayments != null) ? (
+              <div className="flex flex-wrap items-center justify-between gap-1 text-slate-600 dark:text-slate-300">
+                {cardSummary.overdueAmount != null && cardSummary.overdueAmount > 0 && (
+                  <span>
+                    Atrasada:{' '}
+                    <strong className="tabular-nums text-amber-600 dark:text-amber-300">
+                      {formatCurrency(cardSummary.overdueAmount)}
+                    </strong>
+                  </span>
+                )}
+                {cardSummary.creditsAndPayments != null && (
+                  <span>
+                    Créditos:{' '}
+                    <strong className="tabular-nums text-emerald-600 dark:text-emerald-300">
+                      {formatCurrency(cardSummary.creditsAndPayments)}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            ) : futureTotalDisplay != null ? (
+              <p className="text-slate-500 dark:text-slate-400">
+                Comprometido nos meses seguintes
+              </p>
+            ) : (
+              <p className="truncate text-slate-500 dark:text-slate-400">
+                {stats.biggest
+                  ? `${stats.biggest.description} · Média ${formatCurrency(stats.avgTicket)}`
+                  : 'Sem compras detalhadas'}
+              </p>
             )}
           </div>
         </div>
       </section>
-
-      {/* Resumo oficial da Fatura Aberta (prévia importada do app do banco) */}
-      {cardSummary && (
-        <section className="rounded-2xl border border-sky-200/80 bg-white p-5 shadow-xs dark:border-sky-500/25 dark:bg-[#0d1424]">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-                  <Receipt className="h-4 w-4 text-sky-500" />
-                  {cardSummary.isOpenInvoice
-                    ? 'Resumo da Fatura Aberta (prévia)'
-                    : 'Resumo oficial da fatura'}
-                </h3>
-                {cardSummary.isOpenInvoice && (
-                  <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-600 dark:text-sky-300">
-                    Aguardando fechamento
-                  </span>
-                )}
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {cardSummary.isOpenInvoice
-                  ? 'Valores extraídos do cabeçalho do banco. Envie um novo print para atualizar ou o PDF fechado quando fechar.'
-                  : 'Totais oficiais extraídos do documento da fatura.'}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {cardSummary.dueDate && (
-                <span className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-[#090f1d] dark:text-slate-200">
-                  Vencimento: {cardSummary.dueDate.split('-').reverse().join('/')}
-                </span>
-              )}
-              {cardSummary.bestPurchaseDay && (
-                <span className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
-                  Melhor dia de compra: {cardSummary.bestPurchaseDay.split('-').reverse().join('/')}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {cardSummary.overdueAmount != null && cardSummary.overdueAmount > 0 && (
-              <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-500/25 dark:bg-amber-500/10">
-                <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                  Fatura atrasada
-                </p>
-                <p className="mt-1 text-base font-bold tabular-nums text-amber-900 dark:text-amber-200">
-                  {formatCurrency(cardSummary.overdueAmount)}
-                </p>
-              </div>
-            )}
-
-            {cardSummary.singlePurchasesTotal != null && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090f1d]">
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  Compras à vista
-                </p>
-                <p className="mt-1 text-base font-bold tabular-nums text-slate-900 dark:text-white">
-                  {formatCurrency(cardSummary.singlePurchasesTotal)}
-                </p>
-              </div>
-            )}
-
-            {cardSummary.installmentPurchasesTotal != null && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090f1d]">
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  Compras parceladas
-                </p>
-                <p className="mt-1 text-base font-bold tabular-nums text-violet-600 dark:text-violet-300">
-                  {formatCurrency(cardSummary.installmentPurchasesTotal)}
-                </p>
-              </div>
-            )}
-
-            {cardSummary.installmentInvoicesTotal != null && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090f1d]">
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  Faturas parceladas
-                </p>
-                <p className="mt-1 text-base font-bold tabular-nums text-rose-600 dark:text-rose-300">
-                  {formatCurrency(cardSummary.installmentInvoicesTotal)}
-                </p>
-              </div>
-            )}
-
-            {cardSummary.creditsAndPayments != null && (
-              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3 dark:border-emerald-500/25 dark:bg-emerald-500/10">
-                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                  Créditos e pagamentos
-                </p>
-                <p className="mt-1 text-base font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
-                  {formatCurrency(cardSummary.creditsAndPayments)}
-                </p>
-              </div>
-            )}
-
-            {cardSummary.nextInvoicesTotal != null && (
-              <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 p-3 dark:border-sky-500/25 dark:bg-sky-500/10">
-                <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
-                  Próximas faturas
-                </p>
-                <p className="mt-1 text-base font-bold tabular-nums text-sky-900 dark:text-sky-200">
-                  {formatCurrency(cardSummary.nextInvoicesTotal)}
-                </p>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* 4 Mini KPIs da Fatura */}
-      {items.length > 0 && (
-        <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800/80 dark:bg-[#0d1424]">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Total detalhado</span>
-              <Receipt className="h-4 w-4 text-blue-500" />
-            </div>
-            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
-              {formatCurrency(stats.total)}
-            </p>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              {items.length} {items.length === 1 ? 'compra lançada' : 'compras lançadas'}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              setPurchaseFilter((f) => (f === 'installments' ? 'all' : 'installments'))
-            }
-            className={`rounded-2xl border p-4 text-left transition ${
-              purchaseFilter === 'installments'
-                ? 'border-violet-500 bg-violet-500/10 ring-1 ring-violet-500/30'
-                : 'border-slate-200 bg-white hover:border-violet-400/50 dark:border-slate-800/80 dark:bg-[#0d1424]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Parceladas</span>
-              <Layers className="h-4 w-4 text-violet-500" />
-            </div>
-            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
-              {formatCurrency(stats.installmentTotal)}
-            </p>
-            <p className="mt-1 text-[11px] font-medium text-violet-500">
-              {stats.installmentCount}{' '}
-              {stats.installmentCount === 1 ? 'parcela' : 'parcelas'} ({stats.installmentPct}% da
-              fatura)
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPurchaseFilter((f) => (f === 'single' ? 'all' : 'single'))}
-            className={`rounded-2xl border p-4 text-left transition ${
-              purchaseFilter === 'single'
-                ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/30'
-                : 'border-slate-200 bg-white hover:border-emerald-400/50 dark:border-slate-800/80 dark:bg-[#0d1424]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>À vista</span>
-              <CreditCard className="h-4 w-4 text-emerald-500" />
-            </div>
-            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
-              {formatCurrency(stats.singleTotal)}
-            </p>
-            <p className="mt-1 text-[11px] font-medium text-emerald-500">
-              {stats.singleCount} {stats.singleCount === 1 ? 'compra' : 'compras'} (
-              {100 - stats.installmentPct}% da fatura)
-            </p>
-          </button>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800/80 dark:bg-[#0d1424]">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Maior compra</span>
-              <TrendingUp className="h-4 w-4 text-amber-500" />
-            </div>
-            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
-              {stats.biggest ? formatCurrency(stats.biggest.amount) : '—'}
-            </p>
-            <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
-              {stats.biggest
-                ? `${stats.biggest.description} · Média ${formatCurrency(stats.avgTicket)}`
-                : 'Sem compras'}
-            </p>
-          </div>
-        </section>
-      )}
-
-      {/* Resumo de parcelas futuras */}
-      {(futureInstallments.months.length > 0 ||
-        futureInstallments.finishingThisMonthCount > 0) && (
-        <section className="rounded-2xl border border-violet-200/80 bg-white p-5 shadow-xs dark:border-violet-500/25 dark:bg-[#0d1424]">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-                <CalendarClock className="h-4 w-4 text-violet-500" />
-                Resumo de parcelas futuras
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Quanto das suas próximas faturas já está comprometido pelas compras parceladas de{' '}
-                {formatMonthLabel(monthKey)}.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {futureInstallments.nextMonthTotal > 0 && (
-                <div className="rounded-xl border border-violet-500/25 bg-violet-500/10 px-3 py-1.5 text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    {formatMonthLabel(futureInstallments.nextMonthKey)}:{' '}
-                  </span>
-                  <strong className="text-violet-700 dark:text-violet-300">
-                    {formatCurrency(futureInstallments.nextMonthTotal)}
-                  </strong>
-                  <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    ({futureInstallments.nextMonthCount} parc.)
-                  </span>
-                </div>
-              )}
-              {futureInstallments.totalFutureCommitted > 0 && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-[#090f1d]">
-                  <span className="text-slate-500 dark:text-slate-400">Total futuro: </span>
-                  <strong className="text-slate-900 dark:text-white">
-                    {formatCurrency(futureInstallments.totalFutureCommitted)}
-                  </strong>
-                </div>
-              )}
-              {futureInstallments.finishingThisMonthCount > 0 && (
-                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs">
-                  <span className="text-emerald-700 dark:text-emerald-300">
-                    Encerram agora:{' '}
-                    <strong>{formatCurrency(futureInstallments.finishingThisMonthTotal)}</strong> (
-                    {futureInstallments.finishingThisMonthCount}{' '}
-                    {futureInstallments.finishingThisMonthCount === 1 ? 'parcela' : 'parcelas'})
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {futureInstallments.months.length > 0 && (
-            <div className="mt-4 space-y-2.5">
-              {futureInstallments.months.map((m) => {
-                const pct =
-                  futureInstallments.maxMonthTotal > 0
-                    ? Math.max(6, Math.round((m.total / futureInstallments.maxMonthTotal) * 100))
-                    : 0
-                return (
-                  <div key={m.monthKey} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">
-                          {formatMonthLabel(m.monthKey)}
-                        </span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {m.count} {m.count === 1 ? 'parcela' : 'parcelas'}
-                        </span>
-                        {m.finishingCount > 0 && (
-                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                            {m.finishingCount}{' '}
-                            {m.finishingCount === 1 ? 'encerra aqui' : 'encerram aqui'}
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-bold text-slate-900 dark:text-white">
-                        {formatCurrency(m.total)}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800/80">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-violet-500 to-blue-500 transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </section>
-      )}
 
       {/* Formulário rápido para adicionar compra no cartão */}
       {showAddForm && (
@@ -912,7 +812,80 @@ export function CreditCardStatementView({
           )}
         </div>
 
-        <div className="lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
+        <div className="space-y-5 lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
+          {/* Resumo de parcelas futuras na coluna direita (Cockpit) */}
+          {(futureInstallments.months.length > 0 ||
+            futureInstallments.finishingThisMonthCount > 0) && (
+            <section className="rounded-2xl border border-violet-200/80 bg-white p-5 shadow-xs dark:border-violet-500/25 dark:bg-[#0d1424]">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                    <CalendarClock className="h-4 w-4 text-violet-500" />
+                    Parcelas futuras
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    Projeção a partir das parcelas de {formatMonthLabel(monthKey)}
+                  </p>
+                </div>
+                {futureInstallments.totalFutureCommitted > 0 && (
+                  <span className="rounded-lg bg-violet-500/15 px-2.5 py-1 text-xs font-bold tabular-nums text-violet-700 dark:text-violet-300">
+                    {formatCurrency(futureInstallments.totalFutureCommitted)}
+                  </span>
+                )}
+              </div>
+
+              {futureInstallments.finishingThisMonthCount > 0 && (
+                <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                  Encerram agora:{' '}
+                  <strong className="tabular-nums">
+                    {formatCurrency(futureInstallments.finishingThisMonthTotal)}
+                  </strong>{' '}
+                  ({futureInstallments.finishingThisMonthCount}{' '}
+                  {futureInstallments.finishingThisMonthCount === 1 ? 'parcela' : 'parcelas'})
+                </div>
+              )}
+
+              {futureInstallments.months.length > 0 && (
+                <div className="mt-4 space-y-3">
+                  {futureInstallments.months.map((m) => {
+                    const pct =
+                      futureInstallments.maxMonthTotal > 0
+                        ? Math.max(8, Math.round((m.total / futureInstallments.maxMonthTotal) * 100))
+                        : 0
+                    return (
+                      <div key={m.monthKey} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {formatMonthLabel(m.monthKey)}
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              · {m.count} {m.count === 1 ? 'parc.' : 'parcs.'}
+                            </span>
+                            {m.finishingCount > 0 && (
+                              <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                -{m.finishingCount}
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-bold tabular-nums text-slate-900 dark:text-white">
+                            {formatCurrency(m.total)}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800/80">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-violet-500 to-sky-500 transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
           <CategoryBreakdown
             transactions={itemsAsTransactions}
             categories={categories}
