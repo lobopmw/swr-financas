@@ -1,5 +1,7 @@
 import {
+  BellRing,
   CalendarClock,
+  CalendarDays,
   Check,
   CheckCircle2,
   Circle,
@@ -113,6 +115,8 @@ export function PostItsBoard({
   const [color, setColor] = useState<NoteColor>('amber')
   const [categoryLabel, setCategoryLabel] = useState('')
   const [targetLabel, setTargetLabel] = useState('')
+  const [dueDate, setDueDate] = useState('')
+  const [alertTwoWeeksBefore, setAlertTwoWeeksBefore] = useState(true)
   const [estimatedInput, setEstimatedInput] = useState('')
   const [pinned, setPinned] = useState(false)
   const [checklistText, setChecklistText] = useState('')
@@ -146,6 +150,8 @@ export function PostItsBoard({
     setColor('amber')
     setCategoryLabel('')
     setTargetLabel('')
+    setDueDate('')
+    setAlertTwoWeeksBefore(true)
     setEstimatedInput('')
     setPinned(false)
     setChecklistText('')
@@ -158,6 +164,8 @@ export function PostItsBoard({
     setColor(note.color)
     setCategoryLabel(note.categoryLabel ?? '')
     setTargetLabel(note.targetLabel ?? '')
+    setDueDate(note.dueDate ?? '')
+    setAlertTwoWeeksBefore(note.alertTwoWeeksBefore ?? true)
     setEstimatedInput(
       note.estimatedCents ? fromCents(note.estimatedCents).toFixed(2).replace('.', ',') : '',
     )
@@ -195,6 +203,9 @@ export function PostItsBoard({
         color,
         categoryLabel: categoryLabel.trim() || undefined,
         targetLabel: targetLabel.trim() || undefined,
+        dueDate: dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : undefined,
+        alertTwoWeeksBefore:
+          dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? alertTwoWeeksBefore : false,
         estimatedCents,
         pinned,
         done: existing?.done ?? false,
@@ -344,7 +355,7 @@ export function PostItsBoard({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Quando? (opcional)
+                Quando? (texto livre · opcional)
               </label>
               <input
                 type="text"
@@ -353,6 +364,36 @@ export function PostItsBoard({
                 placeholder="Ex: Mar/2026, 2027, Urgente"
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-white"
               />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Incluir no Calendário (data exata · opcional)
+              </label>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setDueDate(val)
+                    if (val) setAlertTwoWeeksBefore(true)
+                  }}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-white"
+                />
+                {dueDate && (
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    <input
+                      type="checkbox"
+                      checked={alertTwoWeeksBefore}
+                      onChange={(e) => setAlertTwoWeeksBefore(e.target.checked)}
+                      className="h-4 w-4 rounded border-amber-400 text-amber-500"
+                    />
+                    <BellRing className="h-3.5 w-3.5" />
+                    Avisar 2 semanas antes (14 dias)
+                  </label>
+                )}
+              </div>
             </div>
 
             <div className="sm:col-span-2">
@@ -515,6 +556,15 @@ export function PostItsBoard({
                         <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/10 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
                           <CalendarClock className="h-3 w-3" />
                           {note.targetLabel}
+                        </span>
+                      )}
+                      {note.dueDate && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200">
+                          <CalendarDays className="h-3 w-3" />
+                          {note.dueDate.split('-').reverse().join('/')}
+                          {note.alertTwoWeeksBefore !== false && (
+                            <BellRing className="ml-0.5 h-2.5 w-2.5 text-amber-500" />
+                          )}
                         </span>
                       )}
                       {note.done && (

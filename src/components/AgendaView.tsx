@@ -84,7 +84,10 @@ export function AgendaView({
           transactions={transactions}
           categories={categories}
           monthKey={monthKey}
+          notes={notes}
           onPay={onPay}
+          onLaunchNote={onLaunchAsTransaction}
+          onToggleNoteDone={onToggleDone}
         />
       ) : (
         <PostItsBoard

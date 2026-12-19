@@ -150,6 +150,10 @@ export interface FinanceNote {
   color: NoteColor
   categoryLabel?: string
   targetLabel?: string
+  /** Data agendada no Calendário (YYYY-MM-DD, opcional). */
+  dueDate?: string
+  /** Ativa alerta automático 14 dias (2 semanas) antes de dueDate. */
+  alertTwoWeeksBefore?: boolean
   /** Valor estimado em centavos inteiros (opcional). */
   estimatedCents?: number
   pinned: boolean

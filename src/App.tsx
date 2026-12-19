@@ -615,29 +615,56 @@ export default function App() {
       .sort((a, b) => a.date.localeCompare(b.date))
   }, [transactions])
 
+  const alertNotes = useMemo(() => {
+    const now = new Date()
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+    return notes
+      .filter((n) => {
+        if (n.done || !n.dueDate || n.alertTwoWeeksBefore === false) return false
+        const [y, m, d] = n.dueDate.split('-').map(Number)
+        if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return false
+        const days = Math.round((Date.UTC(y, m - 1, d) - todayUtc) / 86_400_000)
+        return days <= 14
+      })
+      .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
+  }, [notes])
+
+  const totalAlertsCount = alertTransactions.length + alertNotes.length
+
   useEffect(() => {
     if (
       isAuthorized &&
       !notifiedOnceRef.current &&
       webAlertsEnabled &&
       notificationPermission === 'granted' &&
-      alertTransactions.length > 0
+      totalAlertsCount > 0
     ) {
       notifiedOnceRef.current = true
-      sendWebNotification(alertTransactions)
+      sendWebNotification(alertTransactions, alertNotes)
     }
-  }, [isAuthorized, webAlertsEnabled, notificationPermission, alertTransactions])
+  }, [isAuthorized, webAlertsEnabled, notificationPermission, alertTransactions, alertNotes, totalAlertsCount])
 
-  function sendWebNotification(items: Transaction[]) {
+  function sendWebNotification(items: Transaction[], noteItems: FinanceNote[] = []) {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
-    if (items.length === 0) return
+    const total = items.length + noteItems.length
+    if (total === 0) return
 
-    const first = items[0]
-    const due = getDueInfo(first)
-    const body =
-      items.length === 1
-        ? `${first.description} (${due.label}) — ${formatCurrency(getRemainingAmount(first))}`
-        : `Você tem ${items.length} contas em alerta. Ex: ${first.description} (${due.label}).`
+    let body = ''
+    if (items.length > 0) {
+      const first = items[0]
+      const due = getDueInfo(first)
+      body =
+        total === 1
+          ? `${first.description} (${due.label}) — ${formatCurrency(getRemainingAmount(first))}`
+          : `Você tem ${total} alertas pendentes. Ex: ${first.description} (${due.label}).`
+    } else {
+      const firstNote = noteItems[0]
+      const dateBr = firstNote.dueDate ? firstNote.dueDate.split('-').reverse().join('/') : ''
+      body =
+        total === 1
+          ? `Lembrete: ${firstNote.title} (${dateBr})`
+          : `Você tem ${total} Post-its agendados nos próximos 14 dias. Ex: ${firstNote.title} (${dateBr}).`
+    }
 
     new Notification('SWR Finanças — Alerta de Vencimento', {
       body,
@@ -663,8 +690,8 @@ export default function App() {
     if (permission === 'granted') {
       setWebAlertsEnabled(true)
       showToast('Alertas Web ativados!')
-      if (alertTransactions.length > 0) {
-        sendWebNotification(alertTransactions)
+      if (totalAlertsCount > 0) {
+        sendWebNotification(alertTransactions, alertNotes)
       }
     } else {
       setWebAlertsEnabled(false)
@@ -1843,9 +1870,9 @@ export default function App() {
                 <Bell className="h-4 w-4 text-amber-500" />
                 Alertas
               </span>
-              {alertTransactions.length > 0 && (
+              {totalAlertsCount > 0 && (
                 <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
-                  {alertTransactions.length}
+                  {totalAlertsCount}
                 </span>
               )}
             </button>
@@ -2182,17 +2209,17 @@ export default function App() {
                       : 'Alertas Web: inativos'}
                   </button>
 
-                  {alertTransactions.length > 0 && (
+                  {totalAlertsCount > 0 && (
                     <button
                       type="button"
                       onClick={() => setIsAlertsDrawerOpen(true)}
                       className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-500/30 transition hover:bg-amber-500/25 dark:text-amber-300"
                     >
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                      {alertTransactions.length}{' '}
-                      {alertTransactions.length === 1
-                        ? 'vencimento em alerta'
-                        : 'vencimentos em alerta'}
+                      {totalAlertsCount}{' '}
+                      {totalAlertsCount === 1
+                        ? 'vencimento / lembrete em alerta'
+                        : 'vencimentos / lembretes em alerta'}
                     </button>
                   )}
                 </div>
@@ -2523,7 +2550,7 @@ export default function App() {
                 label: 'Alertas',
                 icon: Bell,
                 active: false,
-                badge: alertTransactions.length,
+                badge: totalAlertsCount,
                 onClick: () => setIsAlertsDrawerOpen(true),
               },
               {
@@ -2598,17 +2625,21 @@ export default function App() {
         isOpen={isAlertsDrawerOpen}
         currentMonthKey={monthKey}
         alertTransactions={alertTransactions}
+        alertNotes={alertNotes}
         webAlertsEnabled={webAlertsEnabled}
         notificationPermission={notificationPermission}
         onClose={() => setIsAlertsDrawerOpen(false)}
         onToggleWebAlerts={handleToggleWebAlerts}
-        onTestWebAlert={() => sendWebNotification(alertTransactions)}
+        onTestWebAlert={() => sendWebNotification(alertTransactions, alertNotes)}
         onPayClick={(tx) => setPayingTransaction(tx)}
         onDeleteClick={handleDeleteTransaction}
         onGoToMonth={(targetMonth) => {
           setMonthKey(targetMonth)
           setSelectedCategoryId(null)
         }}
+        onLaunchNote={handleLaunchNoteAsTransaction}
+        onToggleNoteDone={handleToggleNoteDone}
+        onOpenAgenda={() => setActiveView('calendar')}
       />
 
       {/* Assistente IA (Chat e Voz) */}
