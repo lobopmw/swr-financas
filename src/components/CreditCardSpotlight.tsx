@@ -43,11 +43,12 @@ export function CreditCardSpotlight({
                     <CreditCard className="h-3.5 w-3.5" />
                     Cartão de Crédito
                   </span>
-                  {card.cardBrand && (
-                    <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-blue-900">
-                      {card.cardBrand}
+                  <span className="inline-flex flex-col items-center rounded-md bg-white px-2 py-0.5 shadow-xs ring-1 ring-blue-950/15">
+                    <span className="text-[11px] font-black italic leading-none tracking-wider text-[#1A1F71]">
+                      {(card.cardBrand || 'VISA').toUpperCase()}
                     </span>
-                  )}
+                    <span className="mt-0.5 h-[2px] w-full rounded-full bg-[#F7B600]" />
+                  </span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                       isPaid
