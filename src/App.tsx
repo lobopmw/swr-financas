@@ -27,6 +27,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminUsersModal } from './components/AdminUsersModal'
 import { usePendingUsers } from './hooks/usePendingUsers'
+import { useBankAutoSync } from './hooks/useBankAutoSync'
+import { BankPendingBanner } from './components/BankPendingBanner'
 import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAssistantDrawer'
 import { AppsAndUpdatesView } from './components/AppsAndUpdatesView'
 import { AuthGateScreen } from './components/AuthGateScreen'
@@ -179,6 +181,7 @@ export default function App() {
   const [bankEnabled, setBankEnabled] = useState(loadBankEnabled)
   const [bankLastSync, setBankLastSync] = useState<string | null>(loadBankLastSync)
   const [autoSyncBank, setAutoSyncBank] = useState(false)
+  const [reviewBankPending, setReviewBankPending] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(loadTheme)
   const [webAlertsEnabled, setWebAlertsEnabled] = useState<boolean>(loadWebAlertsEnabled)
   const [notificationPermission, setNotificationPermission] = useState<
@@ -257,6 +260,15 @@ export default function App() {
   const { pendingCount: pendingUsersCount, refreshPending } = usePendingUsers(authSession, isAdmin, (newOnes) => {
     const who = newOnes.length === 1 ? newOnes[0].fullName || newOnes[0].email : `${newOnes.length} pessoas`
     showToast(`Nova solicitação de acesso: ${who}. Veja em Usuários (Admin).`)
+  })
+  // Sincronização automática do BB: busca sozinho e deixa na fila para revisar.
+  const bankAuto = useBankAutoSync({
+    enabled: bankEnabled && isAuthorized,
+    bankLastSync,
+    categories,
+    categoryRules,
+    transactions,
+    cardItems,
   })
   // A IA roda no servidor (Edge Function gemini-proxy): basta estar logado e aprovado.
   const hasGeminiKey = isAuthorized
@@ -2407,6 +2419,22 @@ export default function App() {
             </div>
           )}
 
+          {activeView === 'dashboard' && (
+            <BankPendingBanner
+              items={bankAuto.pending}
+              onReview={() => {
+                setAutoSyncBank(false)
+                setReviewBankPending(true)
+                setImportDefaultDest('monthly')
+                setIsImportModalOpen(true)
+              }}
+              onDismiss={() => {
+                bankAuto.dismissAll()
+                showToast('Lançamentos dispensados. Continuam disponíveis no Sincronizar BB.')
+              }}
+            />
+          )}
+
           {activeView === 'budgets' ? (
             <div className="space-y-5">
             {bankEnabled && (
@@ -2799,6 +2827,8 @@ export default function App() {
         existingCardItems={cardItems}
         categoryRules={categoryRules}
         autoSyncBank={autoSyncBank}
+        pendingBankItems={reviewBankPending ? bankAuto.pending : null}
+        onBankItemsReviewed={bankAuto.resolve}
         bankLastSync={bankLastSync}
         onBankConnected={() => {
           setBankEnabled(true)
@@ -2812,6 +2842,7 @@ export default function App() {
         onClose={() => {
           setIsImportModalOpen(false)
           setAutoSyncBank(false)
+          setReviewBankPending(false)
         }}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onImportMonthly={handleBatchImport}

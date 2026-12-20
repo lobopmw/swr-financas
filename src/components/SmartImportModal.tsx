@@ -68,6 +68,10 @@ interface SmartImportModalProps {
   categoryRules: CategoryRule[]
   /** Abre já sincronizando as contas correntes do banco (botão do Painel). */
   autoSyncBank?: boolean
+  /** Lançamentos novos que a sincronização automática já buscou: abre direto na revisão. */
+  pendingBankItems?: ParsedImportItem[] | null
+  /** Ids do banco que passaram pela revisão (importados ou desmarcados): saem da fila. */
+  onBankItemsReviewed?: (externalIds: string[]) => void
   /** Data (YYYY-MM-DD) da última sincronização do banco neste aparelho. */
   bankLastSync: string | null
   onBankConnected: () => void
@@ -136,6 +140,8 @@ export function SmartImportModal({
   existingCardItems,
   categoryRules,
   autoSyncBank = false,
+  pendingBankItems = null,
+  onBankItemsReviewed,
   bankLastSync,
   onBankConnected,
   onBankSynced,
@@ -185,6 +191,10 @@ export function SmartImportModal({
     if (autoSyncBank && !autoSyncStartedRef.current) {
       autoSyncStartedRef.current = true
       void handleSyncBank()
+    } else if (!autoSyncBank && pendingBankItems && pendingBankItems.length > 0 && !autoSyncStartedRef.current) {
+      // Aviso "N lançamentos novos do BB": a busca já foi feita, só revisar.
+      autoSyncStartedRef.current = true
+      showPendingBankItems(pendingBankItems)
     }
   }, [isOpen, autoSyncBank]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -416,6 +426,27 @@ export function SmartImportModal({
     }
   }
 
+  /** Abre a revisão com a fila da sincronização automática (sem nova busca). */
+  function showPendingBankItems(items: ParsedImportItem[]) {
+    setError('')
+    setRows([])
+    setDetectedMeta(null)
+    setSyncMode(true)
+    setDestination('monthly')
+    setSourceName('Banco do Brasil · lançamentos novos')
+    try {
+      // Regras aprendidas depois da busca também valem.
+      showParsedRows(
+        applyCategoryRules(items, categoryRules, categories),
+        null,
+        'Nenhum lançamento novo para revisar.',
+        'monthly',
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Nada para revisar.')
+    }
+  }
+
   async function handleLoadBankAccounts() {
     setBankLoading(true)
     setError('')
@@ -551,6 +582,7 @@ export function SmartImportModal({
     if (learned.size > 0) onLearnCategories([...learned.values()])
 
     if (syncMode) {
+      onBankItemsReviewed?.(rows.map((r) => r.externalId ?? '').filter(Boolean))
       const d = new Date()
       onBankSynced(
         `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
