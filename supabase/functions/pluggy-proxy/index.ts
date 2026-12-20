@@ -142,6 +142,27 @@ interface SafeItem {
   status: string;
   lastUpdatedAt: string | null;
   consentExpiresAt: string | null;
+  executionStatus: string;
+  errorCode: string | null;
+  /** Situação de cada produto (contas, cartões, transações...) segundo a Pluggy. */
+  products: Record<string, string>;
+  accountCount: number;
+}
+
+// Resume item.statusDetail sem repassar dados pessoais: só "ok" ou o aviso/erro de cada produto.
+function summarizeStatusDetail(detail: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!detail || typeof detail !== 'object') return out;
+  for (const [product, value] of Object.entries(detail as Record<string, any>)) {
+    if (!value || typeof value !== 'object') continue;
+    const warning = value.warning?.code ?? value.warning?.message;
+    out[product] = warning
+      ? String(warning).slice(0, 120)
+      : value.isUpdated === false
+        ? 'não atualizado'
+        : 'ok';
+  }
+  return out;
 }
 
 async function loadItemsAndAccounts(itemIds: string[]) {
@@ -155,8 +176,13 @@ async function loadItemsAndAccounts(itemIds: string[]) {
       status: String(item.status ?? ''),
       lastUpdatedAt: item.lastUpdatedAt ?? null,
       consentExpiresAt: item.consentExpiresAt ?? null,
+      executionStatus: String(item.executionStatus ?? ''),
+      errorCode: item.error?.code ? String(item.error.code) : null,
+      products: summarizeStatusDetail(item.statusDetail),
+      accountCount: 0,
     });
     const page = await pluggyGet('accounts', { itemId });
+    items[items.length - 1].accountCount = Array.isArray(page?.results) ? page.results.length : 0;
     for (const a of page?.results ?? []) {
       accounts.push({
         id: String(a.id),

@@ -24,6 +24,22 @@ export interface BankConnection {
   status: string
   lastUpdatedAt: string | null
   consentExpiresAt: string | null
+  executionStatus?: string
+  errorCode?: string | null
+  products?: Record<string, string>
+  accountCount?: number
+}
+
+/** Texto curto com o que a Pluggy informa sobre a conexão (para explicar lista vazia). */
+export function describeConnection(c: BankConnection): string {
+  const parts = [`status ${c.status || '?'}`]
+  if (c.executionStatus) parts.push(`execução ${c.executionStatus}`)
+  if (c.errorCode) parts.push(`erro ${c.errorCode}`)
+  const products = Object.entries(c.products ?? {})
+    .map(([k, v]) => `${k}: ${v}`)
+    .join(', ')
+  if (products) parts.push(products)
+  return parts.join(' · ')
 }
 
 interface BankTransaction {
