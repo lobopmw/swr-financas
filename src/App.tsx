@@ -67,7 +67,10 @@ import {
   loadAvatar,
   loadCardItems,
   loadCardSummaries,
+  loadBankEnabled,
+  loadBankLastSync,
   loadCategories,
+  loadCategoryRules,
   loadDebts,
   loadGoals,
   loadNotes,
@@ -76,9 +79,12 @@ import {
   loadWebAlertsEnabled,
   parseBackupJson,
   saveAvatar,
+  saveBankEnabled,
+  saveBankLastSync,
   saveCardItems,
   saveCardSummaries,
   saveCategories,
+  saveCategoryRules,
   saveDebts,
   saveGoals,
   saveNotes,
@@ -109,6 +115,7 @@ import {
 import type {
   CardStatementSummary,
   Category,
+  CategoryRule,
   CreditCardItem,
   Debt,
   FinanceNote,
@@ -164,6 +171,10 @@ export default function App() {
   const [debts, setDebts] = useState<Debt[]>(loadDebts)
   const [goals, setGoals] = useState<Goal[]>(loadGoals)
   const [notes, setNotes] = useState<FinanceNote[]>(loadNotes)
+  const [categoryRules, setCategoryRules] = useState<CategoryRule[]>(loadCategoryRules)
+  const [bankEnabled, setBankEnabled] = useState(loadBankEnabled)
+  const [bankLastSync, setBankLastSync] = useState<string | null>(loadBankLastSync)
+  const [autoSyncBank, setAutoSyncBank] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(loadTheme)
   const [webAlertsEnabled, setWebAlertsEnabled] = useState<boolean>(loadWebAlertsEnabled)
   const [notificationPermission, setNotificationPermission] = useState<
@@ -267,6 +278,7 @@ export default function App() {
     debts,
     goals,
     notes,
+    categoryRules,
     avatarDataUrl: avatarDataUrl || undefined,
   })
   localSnapRef.current = {
@@ -279,6 +291,7 @@ export default function App() {
     debts,
     goals,
     notes,
+    categoryRules,
     avatarDataUrl: avatarDataUrl || undefined,
   }
   const syncRunningRef = useRef(false)
@@ -313,6 +326,7 @@ export default function App() {
         setDebts(Array.isArray(next.debts) ? next.debts : [])
         setGoals(Array.isArray(next.goals) ? next.goals : [])
         setNotes(Array.isArray(next.notes) ? next.notes : [])
+        setCategoryRules(Array.isArray(next.categoryRules) ? next.categoryRules : [])
         setAvatarDataUrl(next.avatarDataUrl ?? '')
         return true
       },
@@ -383,6 +397,18 @@ export default function App() {
   useEffect(() => {
     saveNotes(notes)
   }, [notes])
+
+  useEffect(() => {
+    saveCategoryRules(categoryRules)
+  }, [categoryRules])
+
+  function handleLearnCategories(rules: CategoryRule[]) {
+    setCategoryRules((prev) => {
+      const next = new Map(prev.map((r) => [r.id, r]))
+      for (const r of rules) next.set(r.id, r)
+      return [...next.values()]
+    })
+  }
 
   function handleSaveNote(
     data: Omit<FinanceNote, 'id' | 'createdAt' | 'updatedAt'>,
@@ -540,7 +566,7 @@ export default function App() {
     if (!isAuthorized || !initialCloudPullDoneRef.current) return
     const timer = window.setTimeout(() => void runCloudSync(), 1200)
     return () => window.clearTimeout(timer)
-  }, [categories, transactions, avatarDataUrl, cardItems, cardSummaries, debts, goals, notes, isAuthorized, runCloudSync])
+  }, [categories, transactions, avatarDataUrl, cardItems, cardSummaries, debts, goals, notes, categoryRules, isAuthorized, runCloudSync])
 
   useEffect(() => {
     saveWebAlertsEnabled(webAlertsEnabled)
@@ -2289,6 +2315,22 @@ export default function App() {
                     Importar fatura (PDF)
                   </button>
                 ) : (
+                  <>
+                  {bankEnabled && isAuthorized && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoSyncBank(true)
+                        setImportDefaultDest('monthly')
+                        setIsImportModalOpen(true)
+                      }}
+                      title="Buscar no Banco do Brasil os lançamentos novos desde a última vez"
+                      className="inline-flex items-center gap-2 rounded-xl border border-yellow-500/50 bg-yellow-400/15 px-3 py-2.5 text-sm font-semibold text-yellow-700 transition hover:bg-yellow-400/25 dark:text-yellow-300"
+                    >
+                      <Landmark className="h-4 w-4" />
+                      <span className="hidden sm:inline">Sincronizar BB</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -2300,6 +2342,7 @@ export default function App() {
                     <Sparkles className="h-4 w-4" />
                     Novo lançamento
                   </button>
+                  </>
                 )}
               </div>
             </div>
@@ -2692,7 +2735,22 @@ export default function App() {
         categories={categories}
         existingTransactions={transactions}
         existingCardItems={cardItems}
-        onClose={() => setIsImportModalOpen(false)}
+        categoryRules={categoryRules}
+        autoSyncBank={autoSyncBank}
+        bankLastSync={bankLastSync}
+        onBankConnected={() => {
+          setBankEnabled(true)
+          saveBankEnabled(true)
+        }}
+        onBankSynced={(isoDate) => {
+          setBankLastSync(isoDate)
+          saveBankLastSync(isoDate)
+        }}
+        onLearnCategories={handleLearnCategories}
+        onClose={() => {
+          setIsImportModalOpen(false)
+          setAutoSyncBank(false)
+        }}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onImportMonthly={handleBatchImport}
         onImportCardStatement={handleImportCardStatement}

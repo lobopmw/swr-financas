@@ -4,6 +4,7 @@ import type {
   BackupData,
   CardStatementSummary,
   Category,
+  CategoryRule,
   CreditCardItem,
   Debt,
   FinanceNote,
@@ -21,6 +22,9 @@ const NOTES_KEY = 'swr_financas_notes_v1'
 const THEME_KEY = 'swr_financas_theme_v1'
 const NOTIFY_KEY = 'swr_financas_web_alerts_v1'
 const AVATAR_KEY = 'swr_financas_avatar_v1'
+const CATEGORY_RULES_KEY = 'swr_financas_category_rules_v1'
+const BANK_LAST_SYNC_KEY = 'swr_financas_bank_last_sync_v1'
+const BANK_ENABLED_KEY = 'swr_financas_bank_enabled_v1'
 
 export function loadCategories(): Category[] {
   try {
@@ -127,6 +131,47 @@ export function loadNotes(): FinanceNote[] {
 
 export function saveNotes(notes: FinanceNote[]): void {
   localStorage.setItem(NOTES_KEY, JSON.stringify(notes))
+}
+
+export function loadCategoryRules(): CategoryRule[] {
+  try {
+    const raw = localStorage.getItem(CATEGORY_RULES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as CategoryRule[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function saveCategoryRules(rules: CategoryRule[]): void {
+  localStorage.setItem(CATEGORY_RULES_KEY, JSON.stringify(rules))
+}
+
+/** Data (YYYY-MM-DD) da última sincronização do banco neste aparelho. */
+export function loadBankLastSync(): string | null {
+  try {
+    return localStorage.getItem(BANK_LAST_SYNC_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function saveBankLastSync(isoDate: string): void {
+  localStorage.setItem(BANK_LAST_SYNC_KEY, isoDate)
+}
+
+/** true depois que "Conectar contas" funcionou neste aparelho (mostra o botão Sincronizar no Painel). */
+export function loadBankEnabled(): boolean {
+  try {
+    return localStorage.getItem(BANK_ENABLED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function saveBankEnabled(enabled: boolean): void {
+  localStorage.setItem(BANK_ENABLED_KEY, String(enabled))
 }
 
 export function loadTheme(): 'light' | 'dark' {
