@@ -152,6 +152,18 @@ export function SmartImportModal({
   }, [isOpen, defaultDestination, monthKey])
 
 
+  // Botão "Sincronizar BB" do Painel: abre e já busca.
+  useEffect(() => {
+    if (!isOpen) {
+      autoSyncStartedRef.current = false
+      return
+    }
+    if (autoSyncBank && !autoSyncStartedRef.current) {
+      autoSyncStartedRef.current = true
+      void handleSyncBank()
+    }
+  }, [isOpen, autoSyncBank]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!isOpen) return null
 
   const hasApiKey = isAiAvailable()
@@ -361,18 +373,6 @@ export function SmartImportModal({
       setLoadingMsg('')
     }
   }
-
-  // Botão "Sincronizar BB" do Painel: abre e já busca.
-  useEffect(() => {
-    if (!isOpen) {
-      autoSyncStartedRef.current = false
-      return
-    }
-    if (autoSyncBank && !autoSyncStartedRef.current) {
-      autoSyncStartedRef.current = true
-      void handleSyncBank()
-    }
-  }, [isOpen, autoSyncBank]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleLoadBankAccounts() {
     setBankLoading(true)
