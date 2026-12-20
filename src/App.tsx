@@ -31,10 +31,12 @@ import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAs
 import { AppsAndUpdatesView } from './components/AppsAndUpdatesView'
 import { AuthGateScreen } from './components/AuthGateScreen'
 import { BudgetMiniCard, BudgetsView } from './components/BudgetsView'
+import { UnconfirmedPlannedCard } from './components/UnconfirmedPlannedCard'
 import { AgendaView } from './components/AgendaView'
 import { MonthReportCard } from './components/MonthReportCard'
 import { setCategoryBudget } from './logic/budget'
 import { getTransferIds } from './logic/transfers'
+import { applyPlannedMatches, type PlannedMatchConfirm } from './logic/matchPlanned'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
@@ -906,23 +908,32 @@ export default function App() {
     showToast(`${totalAdded} lançamentos fixos projetados para os próximos 12 meses!`)
   }
 
-  function handleBatchImport(items: Omit<Transaction, 'id' | 'createdAt'>[]) {
-    if (items.length === 0) return
+  function handleBatchImport(
+    items: Omit<Transaction, 'id' | 'createdAt'>[],
+    matches: PlannedMatchConfirm[] = [],
+  ) {
+    if (items.length === 0 && matches.length === 0) return
     const nowIso = new Date().toISOString()
     const created: Transaction[] = items.map((item) => ({
       ...item,
       id: crypto.randomUUID(),
       createdAt: nowIso,
     }))
-    setTransactions((prev) => [...created, ...prev])
+    // Previstos confirmados pelo banco viram pagos/recebidos (sem lançamento novo).
+    setTransactions((prev) => [...created, ...applyPlannedMatches(prev, matches)])
     // Navega automaticamente para o mês do primeiro item importado se for diferente
-    const firstMonth = created[0].date.slice(0, 7)
+    const firstMonth = created[0]?.date.slice(0, 7)
     if (firstMonth && firstMonth !== monthKey) {
       setMonthKey(firstMonth)
     }
-    showToast(
-      `${created.length} ${created.length === 1 ? 'lançamento importado' : 'lançamentos importados'} com sucesso!`,
-    )
+    const parts: string[] = []
+    if (created.length > 0) {
+      parts.push(`${created.length} ${created.length === 1 ? 'lançamento importado' : 'lançamentos importados'}`)
+    }
+    if (matches.length > 0) {
+      parts.push(`${matches.length} ${matches.length === 1 ? 'previsto confirmado pelo banco' : 'previstos confirmados pelo banco'}`)
+    }
+    showToast(`${parts.join(' e ')} com sucesso!`)
   }
 
   function handleSyncCardTotalToMonthly(
@@ -2375,6 +2386,13 @@ export default function App() {
           )}
 
           {activeView === 'budgets' ? (
+            <div className="space-y-5">
+            {bankEnabled && (
+              <UnconfirmedPlannedCard
+                monthTransactions={countedMonthTransactions}
+                onPay={(tx) => setPayingTransaction(tx)}
+              />
+            )}
             <BudgetsView
               monthTransactions={countedMonthTransactions}
               categories={categories}
@@ -2385,6 +2403,7 @@ export default function App() {
                 showToast(value && value > 0 ? 'Limite salvo.' : 'Limite removido.')
               }}
             />
+            </div>
           ) : activeView === 'calendar' ? (
             <AgendaView
               transactions={countedTransactions}
@@ -2548,6 +2567,13 @@ export default function App() {
                 </div>
 
                 <div className="space-y-5 lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
+                  {bankEnabled && (
+                    <UnconfirmedPlannedCard
+                      monthTransactions={countedMonthTransactions}
+                      onPay={(tx) => setPayingTransaction(tx)}
+                      maxItems={4}
+                    />
+                  )}
                   <BudgetMiniCard
                     monthTransactions={countedMonthTransactions}
                     categories={categories}
