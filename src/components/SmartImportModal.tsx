@@ -23,6 +23,7 @@ import {
 } from '../services/geminiService'
 import {
   describeConnection,
+  fetchAllCheckingAsImport,
   fetchBankAccounts,
   fetchBankTransactionsAsImport,
   isCreditCardAccount,
@@ -30,11 +31,13 @@ import {
   type BankConnection,
 } from '../services/bankSyncService'
 import {
+  applyCategoryRules,
+  descriptionKey,
   parseCsvContent,
   parseOfxContent,
   type ParsedImportItem,
 } from '../services/importParser'
-import type { Category, CreditCardItem, Transaction } from '../types/finance'
+import type { Category, CategoryRule, CreditCardItem, Transaction } from '../types/finance'
 import { formatCurrency, formatMonthLabel } from '../utils/format'
 
 export type ImportDestination = 'monthly' | 'credit_card'
@@ -42,6 +45,8 @@ export type ImportDestination = 'monthly' | 'credit_card'
 interface ReviewRow extends ParsedImportItem {
   selected: boolean
   isPossibleDuplicate: boolean
+  /** Categoria sugerida antes de você mexer: se mudar, o app aprende a regra. */
+  originalCategoryId: string
 }
 
 interface SmartImportModalProps {
@@ -51,6 +56,14 @@ interface SmartImportModalProps {
   categories: Category[]
   existingTransactions: Transaction[]
   existingCardItems: CreditCardItem[]
+  categoryRules: CategoryRule[]
+  /** Abre já sincronizando as contas correntes do banco (botão do Painel). */
+  autoSyncBank?: boolean
+  /** Data (YYYY-MM-DD) da última sincronização do banco neste aparelho. */
+  bankLastSync: string | null
+  onBankConnected: () => void
+  onBankSynced: (isoDate: string) => void
+  onLearnCategories: (rules: CategoryRule[]) => void
   onClose: () => void
   onOpenSettings: () => void
   onImportMonthly: (items: Omit<Transaction, 'id' | 'createdAt'>[]) => void
@@ -97,6 +110,12 @@ export function SmartImportModal({
   categories,
   existingTransactions,
   existingCardItems,
+  categoryRules,
+  autoSyncBank = false,
+  bankLastSync,
+  onBankConnected,
+  onBankSynced,
+  onLearnCategories,
   onClose,
   onOpenSettings,
   onImportMonthly,
@@ -118,6 +137,9 @@ export function SmartImportModal({
   const [bankFrom, setBankFrom] = useState('')
   const [bankTo, setBankTo] = useState('')
   const [bankLoading, setBankLoading] = useState(false)
+  const [syncMode, setSyncMode] = useState(false)
+  const [skippedCount, setSkippedCount] = useState(0)
+  const autoSyncStartedRef = useRef(false)
 
   useEffect(() => {
     if (isOpen) {
@@ -174,6 +196,7 @@ export function SmartImportModal({
           setLoadingMsg('Refinando categorias com Gemini IA...')
           parsed = await refineCategoriesWithGemini(parsed, categories)
         }
+        parsed = applyCategoryRules(parsed, categoryRules, categories)
       } else if (isCsv) {
         setLoadingMsg('Lendo planilha CSV...')
         const text = await file.text()
@@ -182,6 +205,7 @@ export function SmartImportModal({
           setLoadingMsg('Refinando categorias com Gemini IA...')
           parsed = await refineCategoriesWithGemini(parsed, categories)
         }
+        parsed = applyCategoryRules(parsed, categoryRules, categories)
       } else if (isPdfOrImage) {
         if (!hasApiKey) {
           throw new Error(
@@ -198,7 +222,7 @@ export function SmartImportModal({
           categories,
           destination === 'credit_card',
         )
-        parsed = extracted.items
+        parsed = applyCategoryRules(extracted.items, categoryRules, categories)
         if (extracted.statementMeta) {
           extractedMeta = extracted.statementMeta
           setDetectedMeta(extracted.statementMeta)
@@ -223,18 +247,33 @@ export function SmartImportModal({
     parsed: ParsedImportItem[],
     extractedMeta: StatementMeta | null,
     emptyMessage = 'Nenhum lançamento financeiro foi encontrado neste arquivo. Verifique se o documento contém valores e datas legíveis.',
+    destOverride?: ImportDestination,
   ) {
+    const dest = destOverride ?? destination
+    // Lançamentos que vieram do banco e já foram importados antes (mesmo id) nem aparecem.
+    const knownIds = new Set<string>()
+    for (const t of existingTransactions) if (t.externalId) knownIds.add(t.externalId)
+    for (const c of existingCardItems) if (c.externalId) knownIds.add(c.externalId)
+    const fresh = parsed.filter((item) => !(item.externalId && knownIds.has(item.externalId)))
+    const skipped = parsed.length - fresh.length
+    setSkippedCount(skipped)
+    parsed = fresh
+
     const hasOpenSummary = Boolean(
-      destination === 'credit_card' && extractedMeta?.invoiceTotal,
+      dest === 'credit_card' && extractedMeta?.invoiceTotal,
     )
     if (parsed.length === 0 && !hasOpenSummary) {
-      throw new Error(emptyMessage)
+      throw new Error(
+        skipped > 0
+          ? `Tudo em dia: os ${skipped} lançamentos deste período já foram importados antes.`
+          : emptyMessage,
+      )
     }
 
-    const isOpenPreview = Boolean(destination === 'credit_card' && extractedMeta?.isOpenInvoice)
+    const isOpenPreview = Boolean(dest === 'credit_card' && extractedMeta?.isOpenInvoice)
     const reviewRows: ReviewRow[] = parsed.map((item) => {
       const dup =
-        destination === 'credit_card'
+        dest === 'credit_card'
           ? existingCardItems.some(
               (ex) =>
                 ex.monthKey === monthKey &&
@@ -244,6 +283,7 @@ export function SmartImportModal({
           : checkPossibleDuplicate(item, existingTransactions)
       return {
         ...item,
+        originalCategoryId: item.categoryId,
         isPossibleDuplicate: dup,
         // Em print de fatura aberta, os poucos itens visíveis vêm desmarcados para importar só o resumo oficial por padrão
         selected: isOpenPreview ? false : !dup,
@@ -262,6 +302,78 @@ export function SmartImportModal({
     if (match) setBankAccountId(match.id)
   }
 
+  /** Sincroniza todas as contas correntes desde a última vez (ou últimos 30 dias). */
+  async function handleSyncBank() {
+    setLoading(true)
+    setError('')
+    setRows([])
+    setDetectedMeta(null)
+    setSyncMode(true)
+    setDestination('monthly')
+    setSourceName('Banco do Brasil · sincronização')
+    try {
+      setLoadingMsg('Buscando as contas no banco...')
+      const { items, accounts } = await fetchBankAccounts()
+      setBankConnections(items)
+      setBankAccounts(accounts)
+      onBankConnected()
+      const today = new Date()
+      const toIso = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      const start = new Date(today)
+      if (bankLastSync) {
+        // Volta 3 dias para pegar lançamentos que o banco demorou a mostrar.
+        const [y, m, d] = bankLastSync.split('-').map(Number)
+        start.setFullYear(y, m - 1, d - 3)
+      } else {
+        start.setDate(start.getDate() - 30)
+      }
+      setLoadingMsg('Buscando lançamentos novos...')
+      const { items: found, failedAccounts } = await fetchAllCheckingAsImport(
+        accounts,
+        toIso(start),
+        toIso(today),
+        categories,
+      )
+      let parsed = found
+      if (parsed.length > 0 && hasApiKey) {
+        setLoadingMsg('Refinando categorias com Gemini IA...')
+        try {
+          parsed = await refineCategoriesWithGemini(parsed, categories)
+        } catch {
+          // Sem IA, fica a categoria por palavra-chave.
+        }
+      }
+      parsed = applyCategoryRules(parsed, categoryRules, categories)
+      showParsedRows(
+        parsed,
+        null,
+        `Nenhum lançamento novo desde ${formatShortDate(toIso(start))}.`,
+        'monthly',
+      )
+      if (failedAccounts.length > 0) {
+        setError(`Não consegui ler: ${failedAccounts.join(', ')}. As outras contas foram buscadas.`)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao sincronizar com o banco.')
+    } finally {
+      setLoading(false)
+      setLoadingMsg('')
+    }
+  }
+
+  // Botão "Sincronizar BB" do Painel: abre e já busca.
+  useEffect(() => {
+    if (!isOpen) {
+      autoSyncStartedRef.current = false
+      return
+    }
+    if (autoSyncBank && !autoSyncStartedRef.current) {
+      autoSyncStartedRef.current = true
+      void handleSyncBank()
+    }
+  }, [isOpen, autoSyncBank]) // eslint-disable-line react-hooks/exhaustive-deps
+
   async function handleLoadBankAccounts() {
     setBankLoading(true)
     setError('')
@@ -269,6 +381,7 @@ export function SmartImportModal({
       const { items, accounts } = await fetchBankAccounts()
       setBankConnections(items)
       setBankAccounts(accounts)
+      if (accounts.length > 0) onBankConnected()
       if (accounts.length === 0) {
         setError(
           `Nenhuma conta encontrada nas conexões liberadas no Meu Pluggy. ${items
@@ -354,6 +467,7 @@ export function SmartImportModal({
         date: r.date,
         categoryId: r.categoryId === 'exp-cartao' ? 'exp-outros' : r.categoryId,
         installment: r.installment,
+        externalId: r.externalId,
       }))
       onImportCardStatement(cardPayload, effectiveMonthKey, updatePanelTotal, detectedMeta)
     } else {
@@ -367,12 +481,32 @@ export function SmartImportModal({
         paidAt: r.status === 'paid' ? r.date : undefined,
         isFixed: false,
         isCreditCard: false,
+        externalId: r.externalId,
       }))
       onImportMonthly(payload)
     }
 
+    // Aprende: onde você trocou a categoria sugerida, a próxima descrição parecida já vem certa.
+    const nowIso = new Date().toISOString()
+    const learned = new Map<string, CategoryRule>()
+    for (const r of selectedRows) {
+      if (r.categoryId === r.originalCategoryId) continue
+      const key = descriptionKey(r.description)
+      if (key) learned.set(key, { id: key, categoryId: r.categoryId, updatedAt: nowIso })
+    }
+    if (learned.size > 0) onLearnCategories([...learned.values()])
+
+    if (syncMode) {
+      const d = new Date()
+      onBankSynced(
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+      )
+    }
+
     setRows([])
     setSourceName('')
+    setSyncMode(false)
+    setSkippedCount(0)
     onClose()
   }
 
@@ -380,6 +514,8 @@ export function SmartImportModal({
     setRows([])
     setError('')
     setSourceName('')
+    setSyncMode(false)
+    setSkippedCount(0)
     onClose()
   }
 
@@ -760,8 +896,13 @@ export function SmartImportModal({
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Revise as categorias e desmarque o que não quiser importar. Possíveis duplicados
-                    já vêm desmarcados.
+                    já vêm desmarcados. Se você trocar uma categoria, o app lembra para as próximas.
                   </p>
+                  {skippedCount > 0 && (
+                    <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {skippedCount} {skippedCount === 1 ? 'lançamento já importado foi ignorado' : 'lançamentos já importados foram ignorados'}.
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">

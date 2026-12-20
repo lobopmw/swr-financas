@@ -1,4 +1,4 @@
-import type { Category, TransactionType } from '../types/finance'
+import type { Category, CategoryRule, TransactionType } from '../types/finance'
 
 export interface ParsedImportItem {
   tempId: string
@@ -10,6 +10,50 @@ export interface ParsedImportItem {
   status: 'paid' | 'pending'
   isCreditCard?: boolean
   installment?: string
+  /** Id do lançamento no banco (ex: "pluggy:<id>"), para não importar duas vezes. */
+  externalId?: string
+}
+
+// Palavras genéricas de extrato que não identificam o estabelecimento.
+const KEY_STOPWORDS = new Set([
+  'compra', 'cartao', 'debito', 'credito', 'pagto', 'pagamento', 'pix', 'transf',
+  'transferencia', 'enviada', 'enviado', 'recebida', 'recebido', 'ted', 'doc', 'boleto',
+  'saque', 'tarifa', 'com', 'para', 'por',
+])
+
+/**
+ * Chave estável de uma descrição para as categorias aprendidas: minúsculas, sem acento,
+ * sem números, símbolos nem palavras genéricas de extrato; só as 2 primeiras palavras
+ * com 3+ letras. "POSTO SHELL 0123 PALMAS" e "Posto Shell 77" geram a mesma chave.
+ * Chaves curtas demais (menos de 5 letras) não aprendem nada, para não pegar tudo.
+ */
+export function descriptionKey(description: string): string {
+  const words = description
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !KEY_STOPWORDS.has(w))
+  const key = words.slice(0, 2).join(' ')
+  return key.length >= 5 ? key : ''
+}
+
+/** Aplica as categorias aprendidas (têm prioridade sobre palavras-chave e IA). */
+export function applyCategoryRules(
+  items: ParsedImportItem[],
+  rules: CategoryRule[],
+  categories: Category[],
+): ParsedImportItem[] {
+  if (rules.length === 0) return items
+  const byKey = new Map(rules.map((r) => [r.id, r.categoryId]))
+  return items.map((item) => {
+    const categoryId = byKey.get(descriptionKey(item.description))
+    if (!categoryId) return item
+    const cat = categories.find((c) => c.id === categoryId && c.active)
+    // Só vale se a categoria ainda existe e é do mesmo tipo (ganho/gasto) do lançamento.
+    return cat && cat.type === item.type ? { ...item, categoryId } : item
+  })
 }
 
 export function inferFinanceCategoryId(

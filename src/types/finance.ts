@@ -44,6 +44,8 @@ export interface Transaction {
   cardBrand?: string // Ex: 'VISA', 'Mastercard'
   rolloverNote?: string // Ex: 'Inclui R$ 5.000,00 remanescente da fatura de Dezembro/2026'
   goalId?: string // Meta vinculada (ex: retirada da reserva de emergência)
+  /** Id do lançamento no banco (ex: "pluggy:<id>"). Evita importar o mesmo lançamento duas vezes. */
+  externalId?: string
   createdAt: string
 }
 
@@ -56,7 +58,17 @@ export interface CreditCardItem {
   date: string // YYYY-MM-DD da compra
   categoryId: string
   installment?: string
+  /** Id da compra no banco (ex: "pluggy:<id>"). Evita importar a mesma compra duas vezes. */
+  externalId?: string
   createdAt: string
+}
+
+/** Categoria aprendida: descrições parecidas (mesma chave) caem sempre nesta categoria. */
+export interface CategoryRule {
+  /** Chave normalizada da descrição (ver descriptionKey em importParser). */
+  id: string
+  categoryId: string
+  updatedAt: string
 }
 
 export interface CardStatementSummary {
@@ -173,4 +185,5 @@ export interface BackupData {
   debts?: Debt[]
   goals?: Goal[]
   notes?: FinanceNote[]
+  categoryRules?: CategoryRule[]
 }

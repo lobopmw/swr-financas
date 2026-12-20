@@ -26,6 +26,7 @@ export interface FinanceSnapshot {
   debts?: Array<{ id: string } & Record<string, unknown>>
   goals?: Array<{ id: string } & Record<string, unknown>>
   notes?: Array<{ id: string } & Record<string, unknown>>
+  categoryRules?: Array<{ id: string } & Record<string, unknown>>
   avatarDataUrl?: string
 }
 
@@ -105,6 +106,7 @@ function normalize(snap: FinanceSnapshot | null | undefined) {
     debts: Array.isArray(snap.debts) ? snap.debts : [],
     goals: Array.isArray(snap.goals) ? snap.goals : [],
     notes: Array.isArray(snap.notes) ? snap.notes : [],
+    categoryRules: Array.isArray(snap.categoryRules) ? snap.categoryRules : [],
     avatar: snap.avatarDataUrl || '',
   }
 }
@@ -123,6 +125,7 @@ export function financeFingerprint(snap: FinanceSnapshot | null | undefined): st
     d: sorted(n.debts),
     g: sorted(n.goals),
     n: sorted(n.notes),
+    r: sorted(n.categoryRules),
     a: n.avatar,
   })
 }
@@ -170,6 +173,10 @@ export function mergeFinanceSnapshots(
     debts: merge3(nb?.debts ?? null, nl.debts, nr.debts),
     goals: merge3(nb?.goals ?? null, nl.goals, nr.goals),
     notes: merge3(nb?.notes ?? null, nl.notes, nr.notes),
+    // APK antigo grava a nuvem sem a coleção: não é "apagou tudo", é "não conhece". Mantém as do aparelho.
+    categoryRules: Array.isArray(remote.categoryRules)
+      ? merge3(nb?.categoryRules ?? null, nl.categoryRules, nr.categoryRules)
+      : nl.categoryRules,
     avatarDataUrl: avatar || undefined,
   }
   // Categorias nunca ficam vazias (o app precisa delas para lançar).

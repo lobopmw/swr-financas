@@ -1,6 +1,7 @@
 import type {
   CardStatementSummary,
   Category,
+  CategoryRule,
   CreditCardItem,
   Debt,
   FinanceNote,
@@ -43,6 +44,7 @@ export interface FinanceCloudPayload {
   debts?: Debt[]
   goals?: Goal[]
   notes?: FinanceNote[]
+  categoryRules?: CategoryRule[]
   avatarDataUrl?: string
 }
 

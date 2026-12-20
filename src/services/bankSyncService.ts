@@ -101,6 +101,7 @@ export async function fetchBankTransactionsAsImport(
 
     items.push({
       tempId: `pluggy-${t.id}`,
+      externalId: `pluggy:${t.id}`,
       type,
       amount,
       description,
@@ -114,4 +115,32 @@ export async function fetchBankTransactionsAsImport(
 
   items.sort((a, b) => a.date.localeCompare(b.date))
   return items
+}
+
+/** Contas correntes/poupança (as que viram "Lançamentos do Mês"). */
+export function isBankAccount(account: BankAccount): boolean {
+  return !isCreditCardAccount(account)
+}
+
+/**
+ * Busca de uma vez os lançamentos de todas as contas correntes no período.
+ * Cada conta que falhar é ignorada com aviso, para uma não travar as outras.
+ */
+export async function fetchAllCheckingAsImport(
+  accounts: BankAccount[],
+  from: string,
+  to: string,
+  categories: Category[],
+): Promise<{ items: ParsedImportItem[]; failedAccounts: string[] }> {
+  const items: ParsedImportItem[] = []
+  const failedAccounts: string[] = []
+  for (const account of accounts.filter(isBankAccount)) {
+    try {
+      items.push(...(await fetchBankTransactionsAsImport(account, from, to, categories)))
+    } catch {
+      failedAccounts.push(account.name)
+    }
+  }
+  items.sort((a, b) => a.date.localeCompare(b.date))
+  return { items, failedAccounts }
 }
