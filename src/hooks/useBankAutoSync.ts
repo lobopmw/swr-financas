@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchAllCheckingAsImport, fetchBankAccounts, isBankAccount } from '../services/bankSyncService'
+import {
+  fetchAllCheckingAsImport,
+  fetchBankAccounts,
+  isBankAccount,
+  type BankAccount,
+} from '../services/bankSyncService'
 import { isAiAvailable, refineCategoriesWithGemini } from '../services/geminiService'
 import { applyCategoryRules, type ParsedImportItem } from '../services/importParser'
 import {
@@ -12,10 +17,35 @@ import {
   syncWindow,
   type BankPendingState,
 } from '../logic/bankAutoSync'
+import {
+  parseBalanceSnapshot,
+  summarizeCheckingBalance,
+  type BankBalanceSnapshot,
+} from '../logic/projectedBalance'
 import type { Category, CategoryRule, CreditCardItem, Transaction } from '../types/finance'
 
 /** Só neste aparelho: não vai para a nuvem nem para o backup. */
 const PENDING_KEY = 'swr_financas_bank_pending_v1'
+
+/** Saldo da conta corrente: também só neste aparelho. */
+const BALANCE_KEY = 'swr_financas_bank_balance_v1'
+
+function loadBalance(): BankBalanceSnapshot | null {
+  try {
+    return parseBalanceSnapshot(localStorage.getItem(BALANCE_KEY))
+  } catch {
+    return null
+  }
+}
+
+function saveBalance(snap: BankBalanceSnapshot | null) {
+  try {
+    if (snap) localStorage.setItem(BALANCE_KEY, JSON.stringify(snap))
+    else localStorage.removeItem(BALANCE_KEY)
+  } catch {
+    // fica só em memória
+  }
+}
 
 function loadState(): BankPendingState<ParsedImportItem> {
   try {
@@ -57,6 +87,7 @@ export function useBankAutoSync({
 }: Options) {
   const [state, setState] = useState(loadState)
   const [failed, setFailed] = useState(false)
+  const [balance, setBalance] = useState(loadBalance)
   const stateRef = useRef(state)
   const runningRef = useRef(false)
 
@@ -92,6 +123,13 @@ export function useBankAutoSync({
     })
   }, [importedIds, update])
 
+  /** Guarda o saldo das contas correntes que acabaram de vir do banco. */
+  const recordAccounts = useCallback((accounts: BankAccount[]) => {
+    const snap = summarizeCheckingBalance(accounts, Date.now())
+    saveBalance(snap)
+    setBalance(snap)
+  }, [])
+
   const runSync = useCallback(async () => {
     if (runningRef.current) return
     if (!shouldAutoSync(stateRef.current.lastAttemptAt, Date.now())) return
@@ -99,6 +137,7 @@ export function useBankAutoSync({
     update((prev) => ({ ...prev, lastAttemptAt: Date.now() }))
     try {
       const { accounts } = await fetchBankAccounts()
+      recordAccounts(accounts)
       if (!accounts.some(isBankAccount)) return
       const { bankLastSync: last, categories: cats } = latestRef.current
       const { from, to } = syncWindow(last)
@@ -135,7 +174,7 @@ export function useBankAutoSync({
     } finally {
       runningRef.current = false
     }
-  }, [update])
+  }, [update, recordAccounts])
 
   useEffect(() => {
     if (!enabled) return
@@ -181,6 +220,9 @@ export function useBankAutoSync({
   return {
     pending: enabled ? state.items : [],
     failed: enabled && failed,
+    /** Saldo das contas correntes (null se a função do servidor não devolver saldo). */
+    balance: enabled ? balance : null,
+    recordAccounts,
     resolve,
     dismissAll,
   }

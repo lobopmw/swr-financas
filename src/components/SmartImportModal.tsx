@@ -72,6 +72,8 @@ interface SmartImportModalProps {
   pendingBankItems?: ParsedImportItem[] | null
   /** Ids do banco que passaram pela revisão (importados ou desmarcados): saem da fila. */
   onBankItemsReviewed?: (externalIds: string[]) => void
+  /** Contas que acabaram de vir do banco (o Painel usa o saldo da conta corrente). */
+  onBankAccountsLoaded?: (accounts: BankAccount[]) => void
   /** Data (YYYY-MM-DD) da última sincronização do banco neste aparelho. */
   bankLastSync: string | null
   onBankConnected: () => void
@@ -142,6 +144,7 @@ export function SmartImportModal({
   autoSyncBank = false,
   pendingBankItems = null,
   onBankItemsReviewed,
+  onBankAccountsLoaded,
   bankLastSync,
   onBankConnected,
   onBankSynced,
@@ -380,6 +383,7 @@ export function SmartImportModal({
       const { items, accounts } = await fetchBankAccounts()
       setBankConnections(items)
       setBankAccounts(accounts)
+      onBankAccountsLoaded?.(accounts)
       onBankConnected()
       const today = new Date()
       const toIso = (d: Date) =>
@@ -454,6 +458,7 @@ export function SmartImportModal({
       const { items, accounts } = await fetchBankAccounts()
       setBankConnections(items)
       setBankAccounts(accounts)
+      onBankAccountsLoaded?.(accounts)
       if (accounts.length > 0) onBankConnected()
       if (accounts.length === 0) {
         setError(

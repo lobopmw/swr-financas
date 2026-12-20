@@ -29,6 +29,7 @@ import { AdminUsersModal } from './components/AdminUsersModal'
 import { usePendingUsers } from './hooks/usePendingUsers'
 import { useBankAutoSync } from './hooks/useBankAutoSync'
 import { BankPendingBanner } from './components/BankPendingBanner'
+import { CheckingBalanceCard } from './components/CheckingBalanceCard'
 import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAssistantDrawer'
 import { AppsAndUpdatesView } from './components/AppsAndUpdatesView'
 import { AuthGateScreen } from './components/AuthGateScreen'
@@ -2420,6 +2421,10 @@ export default function App() {
           )}
 
           {activeView === 'dashboard' && (
+            <CheckingBalanceCard snapshot={bankAuto.balance} transactions={countedTransactions} />
+          )}
+
+          {activeView === 'dashboard' && (
             <BankPendingBanner
               items={bankAuto.pending}
               onReview={() => {
@@ -2829,6 +2834,7 @@ export default function App() {
         autoSyncBank={autoSyncBank}
         pendingBankItems={reviewBankPending ? bankAuto.pending : null}
         onBankItemsReviewed={bankAuto.resolve}
+        onBankAccountsLoaded={bankAuto.recordAccounts}
         bankLastSync={bankLastSync}
         onBankConnected={() => {
           setBankEnabled(true)
