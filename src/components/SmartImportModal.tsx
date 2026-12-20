@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   KeyRound,
   Landmark,
+  Link2,
   LayoutDashboard,
   Loader2,
   RefreshCw,
@@ -38,6 +39,7 @@ import {
   parseOfxContent,
   type ParsedImportItem,
 } from '../services/importParser'
+import { matchPlanned, type PlannedMatchConfirm } from '../logic/matchPlanned'
 import type { Category, CategoryRule, CreditCardItem, Transaction } from '../types/finance'
 import { formatCurrency, formatMonthLabel } from '../utils/format'
 
@@ -50,6 +52,10 @@ interface ReviewRow extends ParsedImportItem {
   originalCategoryId: string
   /** O app sugeriu "Transferência": se você desmarcar, fica salvo como lançamento normal. */
   suggestedTransfer: boolean
+  /** Previsto ("a pagar"/"a receber") que este lançamento confirma: vira pago, sem criar outro. */
+  plannedId?: string
+  /** Previsto com valor diferente que parece ser este lançamento: só casa se você confirmar. */
+  suggestedPlannedId?: string
 }
 
 interface SmartImportModalProps {
@@ -69,7 +75,11 @@ interface SmartImportModalProps {
   onLearnCategories: (rules: CategoryRule[]) => void
   onClose: () => void
   onOpenSettings: () => void
-  onImportMonthly: (items: Omit<Transaction, 'id' | 'createdAt'>[]) => void
+  /** matches: previstos confirmados pelo banco (viram pagos/recebidos em vez de duplicar). */
+  onImportMonthly: (
+    items: Omit<Transaction, 'id' | 'createdAt'>[],
+    matches?: PlannedMatchConfirm[],
+  ) => void
   onImportCardStatement: (
     items: Omit<CreditCardItem, 'id' | 'createdAt'>[],
     targetMonthKey: string,
@@ -182,6 +192,8 @@ export function SmartImportModal({
 
   const hasApiKey = isAiAvailable()
   const selectedRows = rows.filter((r) => r.selected)
+  const plannedById = new Map(existingTransactions.map((t) => [t.id, t]))
+  const matchedCount = selectedRows.filter((r) => r.plannedId && !r.isTransfer).length
   const hasSummaryMeta = Boolean(
     destination === 'credit_card' &&
       detectedMeta &&
@@ -297,7 +309,21 @@ export function SmartImportModal({
     }
 
     const isOpenPreview = Boolean(dest === 'credit_card' && extractedMeta?.isOpenInvoice)
-    const reviewRows: ReviewRow[] = parsed.map((item) => {
+    // Previstos lançados à mão que o banco confirma: casam em vez de duplicar.
+    const planned =
+      dest === 'monthly' ? matchPlanned(parsed, existingTransactions) : { exact: new Map(), suggestions: new Map() }
+    const reviewRows: ReviewRow[] = parsed.map((item, index) => {
+      const plannedId: string | undefined = planned.exact.get(index)
+      if (plannedId) {
+        return {
+          ...item,
+          originalCategoryId: item.categoryId,
+          suggestedTransfer: Boolean(item.isTransfer),
+          isPossibleDuplicate: false,
+          plannedId,
+          selected: true,
+        }
+      }
       const dup =
         dest === 'credit_card'
           ? existingCardItems.some(
@@ -312,6 +338,7 @@ export function SmartImportModal({
         originalCategoryId: item.categoryId,
         suggestedTransfer: Boolean(item.isTransfer),
         isPossibleDuplicate: dup,
+        suggestedPlannedId: planned.suggestions.get(index),
         // Em print de fatura aberta, os poucos itens visíveis vêm desmarcados para importar só o resumo oficial por padrão
         selected: isOpenPreview ? false : !dup,
       }
@@ -486,7 +513,17 @@ export function SmartImportModal({
       }))
       onImportCardStatement(cardPayload, effectiveMonthKey, updatePanelTotal, detectedMeta)
     } else {
-      const payload: Omit<Transaction, 'id' | 'createdAt'>[] = selectedRows.map((r) => ({
+      const matches: PlannedMatchConfirm[] = selectedRows
+        .filter((r) => r.plannedId && !r.isTransfer)
+        .map((r) => ({
+          plannedId: r.plannedId as string,
+          externalId: r.externalId,
+          paidAt: r.date,
+          amount: r.amount,
+        }))
+      const payload: Omit<Transaction, 'id' | 'createdAt'>[] = selectedRows
+        .filter((r) => !(r.plannedId && !r.isTransfer))
+        .map((r) => ({
         type: r.type,
         amount: r.amount,
         description: r.description.trim() || 'Lançamento importado',
@@ -500,7 +537,7 @@ export function SmartImportModal({
         // true = não soma nos totais; false = você desmarcou a sugestão (vale mais que a regra).
         isTransfer: r.isTransfer ? true : r.suggestedTransfer ? false : undefined,
       }))
-      onImportMonthly(payload)
+      onImportMonthly(payload, matches)
     }
 
     // Aprende: onde você trocou a categoria sugerida, a próxima descrição parecida já vem certa.
@@ -917,6 +954,11 @@ export function SmartImportModal({
                     {destination === 'monthly' &&
                       ' Aplicações, resgates, pagamento de fatura e transferências entre suas contas vêm marcados como Transferência e não somam nos ganhos e gastos.'}
                   </p>
+                  {matchedCount > 0 && (
+                    <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {matchedCount} {matchedCount === 1 ? 'lançamento confirma um previsto seu' : 'lançamentos confirmam previstos seus'}: o previsto vira pago/recebido, sem duplicar.
+                    </p>
+                  )}
                   {skippedCount > 0 && (
                     <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                       {skippedCount} {skippedCount === 1 ? 'lançamento já importado foi ignorado' : 'lançamentos já importados foram ignorados'}.
@@ -977,6 +1019,51 @@ export function SmartImportModal({
                             <span className="mt-0.5 inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
                               <AlertTriangle className="h-3 w-3" />
                               Possível duplicado
+                            </span>
+                          )}
+                          {row.plannedId && !row.isTransfer && (
+                            <span
+                              title="Este lançamento do banco confirma o que você tinha previsto: o previsto vira pago/recebido com a data e o valor do banco, sem criar outro lançamento."
+                              className="mt-0.5 mr-1 inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                            >
+                              <Link2 className="h-3 w-3" />
+                              Casa com previsto: {plannedById.get(row.plannedId)?.description ?? '—'}
+                              <button
+                                type="button"
+                                onClick={() => updateRow(row.tempId, { plannedId: undefined })}
+                                title="Não casar: importar como lançamento novo"
+                                className="ml-0.5 rounded px-0.5 hover:bg-emerald-500/20"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          )}
+                          {!row.plannedId && row.suggestedPlannedId && !row.isTransfer && (
+                            <span className="mt-0.5 mr-1 inline-flex flex-wrap items-center gap-1 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+                              <Link2 className="h-3 w-3" />
+                              Sugestão: casar com {plannedById.get(row.suggestedPlannedId)?.description ?? '—'} (
+                              {formatCurrency(plannedById.get(row.suggestedPlannedId)?.amount ?? 0)})
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateRow(row.tempId, {
+                                    plannedId: row.suggestedPlannedId,
+                                    suggestedPlannedId: undefined,
+                                    isPossibleDuplicate: false,
+                                    selected: true,
+                                  })
+                                }
+                                className="rounded bg-violet-600 px-1.5 py-px text-white hover:bg-violet-700"
+                              >
+                                Casar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateRow(row.tempId, { suggestedPlannedId: undefined })}
+                                className="rounded px-1 hover:bg-violet-500/20"
+                              >
+                                Ignorar
+                              </button>
                             </span>
                           )}
                           {destination === 'monthly' && (
