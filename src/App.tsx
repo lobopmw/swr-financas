@@ -37,6 +37,7 @@ import { MonthReportCard } from './components/MonthReportCard'
 import { setCategoryBudget } from './logic/budget'
 import { getTransferIds } from './logic/transfers'
 import { applyPlannedMatches, type PlannedMatchConfirm } from './logic/matchPlanned'
+import { applyToFutureSeries, findSeriesMonths } from './logic/fixedSeries'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
@@ -834,20 +835,41 @@ export default function App() {
   function handleSaveTransaction(
     data: Omit<Transaction, 'id' | 'createdAt'>,
     editingId?: string,
+    applyToFuture?: boolean,
   ) {
     let nextTransactions: Transaction[]
     let recurrencesAdded = 0
 
     if (editingId) {
-      const updated = transactions.map((t) => (t.id === editingId ? { ...t, ...data } : t))
-      const extra = buildFixedRecurrences(data, updated, 12)
+      const original = transactions.find((t) => t.id === editingId)
+      let updated = transactions.map((t) => (t.id === editingId ? { ...t, ...data } : t))
+      let seriesUpdated = 0
+      if (applyToFuture && original) {
+        // Série achada pela descrição ANTERIOR (a edição pode ter mudado a descrição).
+        const result = applyToFutureSeries(
+          original,
+          { amount: data.amount, description: data.description, categoryId: data.categoryId },
+          updated,
+        )
+        updated = result.transactions
+        seriesUpdated = result.updated
+      }
+      // "Só este mês" num fixo: não projeta uma série nova com o valor/descrição editados.
+      let extra = applyToFuture === false ? [] : buildFixedRecurrences(data, updated, 12)
+      if (applyToFuture && original) {
+        // Meses que já têm a série (ex.: já recebido com a descrição antiga) não ganham outra cópia.
+        const seriesMonths = findSeriesMonths(original, transactions)
+        extra = extra.filter((t) => !seriesMonths.has(getTransactionMonthKey(t)))
+      }
       recurrencesAdded = extra.length
       nextTransactions = [...extra, ...updated]
       setTransactions(nextTransactions)
       showToast(
-        recurrencesAdded > 0
-          ? `Lançamento atualizado e projetado para +${recurrencesAdded} meses.`
-          : 'Lançamento atualizado.',
+        seriesUpdated > 0
+          ? `Lançamento atualizado neste mês e em mais ${seriesUpdated} ${seriesUpdated === 1 ? 'mês' : 'meses'}.`
+          : recurrencesAdded > 0
+            ? `Lançamento atualizado e projetado para +${recurrencesAdded} meses.`
+            : 'Lançamento atualizado.',
       )
     } else {
       const newTx: Transaction = {

@@ -1,6 +1,7 @@
 import { AlertTriangle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Category, Goal, Transaction, TransactionStatus, TransactionType } from '../types/finance'
+import { fixedSeriesChanged } from '../logic/fixedSeries'
 import { defaultDateForMonth } from '../utils/format'
 
 interface TransactionModalProps {
@@ -12,7 +13,15 @@ interface TransactionModalProps {
   /** O lançamento em edição está fora dos totais hoje (marcado ou reconhecido como transferência). */
   editingIsTransfer?: boolean
   onClose: () => void
-  onSave: (data: Omit<Transaction, 'id' | 'createdAt'>, editingId?: string) => void
+  /**
+   * `applyToFuture`: só vem na edição de um fixo que mudou valor, descrição ou categoria.
+   * true = leva a mudança para as próximas ocorrências pendentes; false = só este mês.
+   */
+  onSave: (
+    data: Omit<Transaction, 'id' | 'createdAt'>,
+    editingId?: string,
+    applyToFuture?: boolean,
+  ) => void
 }
 
 export function TransactionModal({
@@ -39,6 +48,7 @@ export function TransactionModal({
   const [isTransfer, setIsTransfer] = useState(false)
   const [confirmGoalWithdrawal, setConfirmGoalWithdrawal] = useState(false)
   const [error, setError] = useState('')
+  const [pendingSeries, setPendingSeries] = useState<Omit<Transaction, 'id' | 'createdAt'> | null>(null)
 
   const availableCategories = categories.filter((c) => c.type === type && c.active)
 
@@ -76,6 +86,7 @@ export function TransactionModal({
       setIsTransfer(false)
     }
     setError('')
+    setPendingSeries(null)
   }, [isOpen, editingTransaction, editingIsTransfer, monthKey, categories])
 
   function handleTypeChange(nextType: TransactionType) {
@@ -115,31 +126,41 @@ export function TransactionModal({
       return
     }
 
-    onSave(
-      {
-        type,
-        amount: Math.round(parsedAmount * 100) / 100,
-        description: description.trim(),
-        categoryId,
-        date,
-        budgetMonth: budgetMonth && budgetMonth !== date.slice(0, 7) ? budgetMonth : undefined,
-        status,
-        isFixed,
-        isCreditCard: type === 'expense' ? isCreditCard : false,
-        cardBrand: type === 'expense' && isCreditCard ? cardBrand.trim() || 'VISA' : undefined,
-        paidAt: status === 'paid' ? editingTransaction?.paidAt ?? date : undefined,
-        paidAmount: status === 'paid' ? undefined : editingTransaction?.paidAmount,
-        rolloverNote: editingTransaction?.rolloverNote,
-        goalId: type === 'expense' && goalId ? goalId : undefined,
-        // Só grava quando difere do "não marcado" padrão, para a regra automática continuar valendo.
-        isTransfer: isTransfer
-          ? true
-          : editingTransaction && (editingTransaction.isTransfer !== undefined || editingIsTransfer)
-            ? false
-            : undefined,
-      },
-      editingTransaction?.id,
-    )
+    const data: Omit<Transaction, 'id' | 'createdAt'> = {
+      type,
+      amount: Math.round(parsedAmount * 100) / 100,
+      description: description.trim(),
+      categoryId,
+      date,
+      budgetMonth: budgetMonth && budgetMonth !== date.slice(0, 7) ? budgetMonth : undefined,
+      status,
+      isFixed,
+      isCreditCard: type === 'expense' ? isCreditCard : false,
+      cardBrand: type === 'expense' && isCreditCard ? cardBrand.trim() || 'VISA' : undefined,
+      paidAt: status === 'paid' ? editingTransaction?.paidAt ?? date : undefined,
+      paidAmount: status === 'paid' ? undefined : editingTransaction?.paidAmount,
+      rolloverNote: editingTransaction?.rolloverNote,
+      goalId: type === 'expense' && goalId ? goalId : undefined,
+      // Só grava quando difere do "não marcado" padrão, para a regra automática continuar valendo.
+      isTransfer: isTransfer
+        ? true
+        : editingTransaction && (editingTransaction.isTransfer !== undefined || editingIsTransfer)
+          ? false
+          : undefined,
+    }
+
+    if (editingTransaction && fixedSeriesChanged(editingTransaction, data)) {
+      setPendingSeries(data)
+      return
+    }
+    onSave(data, editingTransaction?.id)
+    onClose()
+  }
+
+  function confirmSeries(applyToFuture: boolean) {
+    if (!pendingSeries || !editingTransaction) return
+    onSave(pendingSeries, editingTransaction.id, applyToFuture)
+    setPendingSeries(null)
     onClose()
   }
 
@@ -409,21 +430,56 @@ export function TransactionModal({
 
           {error && <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{error}</p>}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-700"
-            >
-              {editingTransaction ? 'Salvar alterações' : 'Adicionar'}
-            </button>
-          </div>
+          {pendingSeries ? (
+            <div className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-3 dark:border-teal-900 dark:bg-teal-950/40">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                Aplicar também aos próximos meses?
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Muda valor, descrição e categoria dos próximos meses deste fixo que ainda estão
+                pendentes. Os já pagos/recebidos e os que vieram do banco ficam como estão.
+              </p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingSeries(null)}
+                  className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => confirmSeries(false)}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Só este mês
+                </button>
+                <button
+                  type="button"
+                  onClick={() => confirmSeries(true)}
+                  className="rounded-xl bg-teal-600 px-3 py-2 text-sm font-semibold text-white shadow-xs hover:bg-teal-700"
+                >
+                  Este e os próximos
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-700"
+              >
+                {editingTransaction ? 'Salvar alterações' : 'Adicionar'}
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>
