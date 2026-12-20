@@ -9,6 +9,8 @@ interface TransactionModalProps {
   categories: Category[]
   goals?: Goal[]
   editingTransaction: Transaction | null
+  /** O lançamento em edição está fora dos totais hoje (marcado ou reconhecido como transferência). */
+  editingIsTransfer?: boolean
   onClose: () => void
   onSave: (data: Omit<Transaction, 'id' | 'createdAt'>, editingId?: string) => void
 }
@@ -19,6 +21,7 @@ export function TransactionModal({
   categories,
   goals = [],
   editingTransaction,
+  editingIsTransfer = false,
   onClose,
   onSave,
 }: TransactionModalProps) {
@@ -33,6 +36,7 @@ export function TransactionModal({
   const [isCreditCard, setIsCreditCard] = useState(false)
   const [cardBrand, setCardBrand] = useState('VISA')
   const [goalId, setGoalId] = useState('')
+  const [isTransfer, setIsTransfer] = useState(false)
   const [confirmGoalWithdrawal, setConfirmGoalWithdrawal] = useState(false)
   const [error, setError] = useState('')
 
@@ -54,6 +58,7 @@ export function TransactionModal({
       setCardBrand(editingTransaction.cardBrand ?? 'VISA')
       setGoalId(editingTransaction.goalId ?? '')
       setConfirmGoalWithdrawal(Boolean(editingTransaction.goalId))
+      setIsTransfer(editingIsTransfer)
     } else {
       setType('expense')
       setAmountInput('')
@@ -68,9 +73,10 @@ export function TransactionModal({
       setCardBrand('VISA')
       setGoalId('')
       setConfirmGoalWithdrawal(false)
+      setIsTransfer(false)
     }
     setError('')
-  }, [isOpen, editingTransaction, monthKey, categories])
+  }, [isOpen, editingTransaction, editingIsTransfer, monthKey, categories])
 
   function handleTypeChange(nextType: TransactionType) {
     setType(nextType)
@@ -125,6 +131,12 @@ export function TransactionModal({
         paidAmount: status === 'paid' ? undefined : editingTransaction?.paidAmount,
         rolloverNote: editingTransaction?.rolloverNote,
         goalId: type === 'expense' && goalId ? goalId : undefined,
+        // Só grava quando difere do "não marcado" padrão, para a regra automática continuar valendo.
+        isTransfer: isTransfer
+          ? true
+          : editingTransaction && (editingTransaction.isTransfer !== undefined || editingIsTransfer)
+            ? false
+            : undefined,
       },
       editingTransaction?.id,
     )
@@ -379,6 +391,19 @@ export function TransactionModal({
                 className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
               />
               Fixo mensal (repete 12 meses)
+            </label>
+
+            <label
+              title="Aplicação/resgate, pagamento da fatura, crédito do 13º ou Pix entre suas contas: aparece na lista, mas não soma em ganhos e gastos."
+              className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300"
+            >
+              <input
+                type="checkbox"
+                checked={isTransfer}
+                onChange={(e) => setIsTransfer(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
+              />
+              Transferência (não soma nos totais)
             </label>
           </div>
 

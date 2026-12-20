@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowLeftRight,
   CalendarArrowUp,
   CalendarX2,
   CheckCircle2,
@@ -24,6 +25,8 @@ export type ListFilter = 'all' | 'expense' | 'income' | 'pending'
 
 interface TransactionListProps {
   transactions: Transaction[]
+  /** Ids que não somam nos totais (transferência, aplicação, pagamento de fatura). */
+  transferIds?: Set<string>
   categories: Category[]
   filter: ListFilter
   onFilterChange: (filter: ListFilter) => void
@@ -38,6 +41,7 @@ interface TransactionListProps {
 
 export function TransactionList({
   transactions,
+  transferIds,
   categories,
   filter,
   onFilterChange,
@@ -193,6 +197,15 @@ export function TransactionList({
                         <span className="inline-flex items-center gap-1 rounded-md bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
                           <CreditCard className="h-2.5 w-2.5" />
                           {item.cardBrand ?? 'Cartão'}
+                        </span>
+                      )}
+                      {transferIds?.has(item.id) && (
+                        <span
+                          title="Transferência, aplicação ou pagamento de fatura: não soma em ganhos e gastos. Edite para mudar."
+                          className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
+                        >
+                          <ArrowLeftRight className="h-2.5 w-2.5" />
+                          Transferência
                         </span>
                       )}
                       {item.isFixed && (

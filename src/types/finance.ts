@@ -46,6 +46,12 @@ export interface Transaction {
   goalId?: string // Meta vinculada (ex: retirada da reserva de emergência)
   /** Id do lançamento no banco (ex: "pluggy:<id>"). Evita importar o mesmo lançamento duas vezes. */
   externalId?: string
+  /**
+   * Movimentação interna (aplicação/resgate, pagamento da fatura, crédito do 13º,
+   * Pix entre contas próprias): aparece na lista, mas não soma em ganhos/gastos.
+   * Sem valor, lançamentos do banco são reconhecidos pela descrição (ver logic/transfers).
+   */
+  isTransfer?: boolean
   createdAt: string
 }
 

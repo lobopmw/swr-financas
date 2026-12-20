@@ -12,6 +12,8 @@ export interface ParsedImportItem {
   installment?: string
   /** Id do lançamento no banco (ex: "pluggy:<id>"), para não importar duas vezes. */
   externalId?: string
+  /** Movimentação interna que não soma em ganhos/gastos (ver logic/transfers). */
+  isTransfer?: boolean
 }
 
 // Palavras genéricas de extrato que não identificam o estabelecimento.
