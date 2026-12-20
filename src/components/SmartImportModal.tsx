@@ -78,7 +78,18 @@ interface SmartImportModalProps {
 function monthRange(monthKey: string): { from: string; to: string } {
   const [y, m] = monthKey.split('-').map(Number)
   const last = new Date(y, m, 0).getDate()
-  return { from: `${monthKey}-01`, to: `${monthKey}-${String(last).padStart(2, '0')}` }
+  const toIso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const today = toIso(new Date())
+  const from = `${monthKey}-01`
+  const monthEnd = `${monthKey}-${String(last).padStart(2, '0')}`
+  if (from > today) {
+    // Mês inteiro no futuro: busca os últimos 30 dias até hoje
+    const start = new Date()
+    start.setDate(start.getDate() - 30)
+    return { from: toIso(start), to: today }
+  }
+  return { from, to: monthEnd < today ? monthEnd : today }
 }
 
 function formatShortDate(iso: string | null | undefined): string {
