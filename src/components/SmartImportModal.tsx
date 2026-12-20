@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowLeftRight,
   CheckCircle2,
   CreditCard,
   FileSpreadsheet,
@@ -47,6 +48,8 @@ interface ReviewRow extends ParsedImportItem {
   isPossibleDuplicate: boolean
   /** Categoria sugerida antes de você mexer: se mudar, o app aprende a regra. */
   originalCategoryId: string
+  /** O app sugeriu "Transferência": se você desmarcar, fica salvo como lançamento normal. */
+  suggestedTransfer: boolean
 }
 
 interface SmartImportModalProps {
@@ -307,6 +310,7 @@ export function SmartImportModal({
       return {
         ...item,
         originalCategoryId: item.categoryId,
+        suggestedTransfer: Boolean(item.isTransfer),
         isPossibleDuplicate: dup,
         // Em print de fatura aberta, os poucos itens visíveis vêm desmarcados para importar só o resumo oficial por padrão
         selected: isOpenPreview ? false : !dup,
@@ -493,6 +497,8 @@ export function SmartImportModal({
         isFixed: false,
         isCreditCard: false,
         externalId: r.externalId,
+        // true = não soma nos totais; false = você desmarcou a sugestão (vale mais que a regra).
+        isTransfer: r.isTransfer ? true : r.suggestedTransfer ? false : undefined,
       }))
       onImportMonthly(payload)
     }
@@ -908,6 +914,8 @@ export function SmartImportModal({
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Revise as categorias e desmarque o que não quiser importar. Possíveis duplicados
                     já vêm desmarcados. Se você trocar uma categoria, o app lembra para as próximas.
+                    {destination === 'monthly' &&
+                      ' Aplicações, resgates, pagamento de fatura e transferências entre suas contas vêm marcados como Transferência e não somam nos ganhos e gastos.'}
                   </p>
                   {skippedCount > 0 && (
                     <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -970,6 +978,25 @@ export function SmartImportModal({
                               <AlertTriangle className="h-3 w-3" />
                               Possível duplicado
                             </span>
+                          )}
+                          {destination === 'monthly' && (
+                            <button
+                              type="button"
+                              onClick={() => updateRow(row.tempId, { isTransfer: !row.isTransfer })}
+                              title={
+                                row.isTransfer
+                                  ? 'Transferência/investimento: aparece na lista, mas não soma em ganhos e gastos. Clique para contar normalmente.'
+                                  : 'Clique se for transferência entre contas, aplicação, resgate ou pagamento de fatura (não soma nos totais).'
+                              }
+                              className={`mt-0.5 ml-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                row.isTransfer
+                                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                  : 'text-slate-400 hover:bg-slate-500/10 hover:text-slate-600 dark:hover:text-slate-300'
+                              }`}
+                            >
+                              <ArrowLeftRight className="h-3 w-3" />
+                              {row.isTransfer ? 'Transferência' : 'Marcar como transferência'}
+                            </button>
                           )}
                         </div>
                       </div>

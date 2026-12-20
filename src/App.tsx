@@ -34,6 +34,7 @@ import { BudgetMiniCard, BudgetsView } from './components/BudgetsView'
 import { AgendaView } from './components/AgendaView'
 import { MonthReportCard } from './components/MonthReportCard'
 import { setCategoryBudget } from './logic/budget'
+import { getTransferIds } from './logic/transfers'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
@@ -610,6 +611,17 @@ export default function App() {
     [transactions, monthKey],
   )
 
+  // Transferências/aplicações/pagamento de fatura aparecem na lista, mas ficam fora dos totais.
+  const transferIds = useMemo(() => getTransferIds(transactions), [transactions])
+  const countedTransactions = useMemo(
+    () => transactions.filter((t) => !transferIds.has(t.id)),
+    [transactions, transferIds],
+  )
+  const countedMonthTransactions = useMemo(
+    () => monthTransactions.filter((t) => !transferIds.has(t.id)),
+    [monthTransactions, transferIds],
+  )
+
   const creditCardsInMonth = useMemo(
     () => monthTransactions.filter((t) => t.type === 'expense' && t.isCreditCard),
     [monthTransactions],
@@ -748,7 +760,7 @@ export default function App() {
     let expCount = 0
     let paidExpCount = 0
 
-    for (const t of monthTransactions) {
+    for (const t of countedMonthTransactions) {
       if (t.type === 'income') {
         income += t.amount
       } else {
@@ -775,7 +787,7 @@ export default function App() {
       expenseCount: expCount,
       paidExpenseCount: paidExpCount,
     }
-  }, [monthTransactions])
+  }, [countedMonthTransactions])
 
   function buildFixedRecurrences(
     source: Omit<Transaction, 'id' | 'createdAt'>,
@@ -2364,7 +2376,7 @@ export default function App() {
 
           {activeView === 'budgets' ? (
             <BudgetsView
-              monthTransactions={monthTransactions}
+              monthTransactions={countedMonthTransactions}
               categories={categories}
               monthCardItems={monthCardItems}
               monthLabel={formatMonthLabel(monthKey)}
@@ -2375,7 +2387,7 @@ export default function App() {
             />
           ) : activeView === 'calendar' ? (
             <AgendaView
-              transactions={transactions}
+              transactions={countedTransactions}
               categories={categories}
               monthKey={monthKey}
               notes={notes}
@@ -2390,7 +2402,7 @@ export default function App() {
           ) : activeView === 'hidden_expenses' ? (
             <HiddenExpensesView
               monthKey={monthKey}
-              transactions={transactions}
+              transactions={countedTransactions}
               cardItems={cardItems}
               categories={categories}
             />
@@ -2404,7 +2416,7 @@ export default function App() {
           ) : activeView === 'goals' ? (
             <GoalsView
               monthKey={monthKey}
-              transactions={transactions}
+              transactions={countedTransactions}
               debts={debts}
               goals={goals}
               onSaveGoal={handleSaveGoal}
@@ -2518,6 +2530,7 @@ export default function App() {
                 <div className="lg:col-span-7 xl:col-span-8">
                   <TransactionList
                     transactions={monthTransactions}
+                    transferIds={transferIds}
                     categories={categories}
                     filter={filter}
                     onFilterChange={setFilter}
@@ -2536,7 +2549,7 @@ export default function App() {
 
                 <div className="space-y-5 lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4">
                   <BudgetMiniCard
-                    monthTransactions={monthTransactions}
+                    monthTransactions={countedMonthTransactions}
                     categories={categories}
                     monthCardItems={monthCardItems}
                     onOpen={() => {
@@ -2546,12 +2559,12 @@ export default function App() {
                   />
                   <MonthReportCard
                     monthKey={monthKey}
-                    transactions={transactions}
+                    transactions={countedTransactions}
                     cardItems={cardItems}
                     categories={categories}
                   />
                   <CategoryBreakdown
-                    transactions={monthTransactions}
+                    transactions={countedMonthTransactions}
                     categories={categories}
                     selectedCategoryId={selectedCategoryId}
                     onSelectCategory={setSelectedCategoryId}
@@ -2707,6 +2720,7 @@ export default function App() {
         categories={categories}
         goals={goals}
         editingTransaction={editingTransaction}
+        editingIsTransfer={editingTransaction ? transferIds.has(editingTransaction.id) : false}
         onClose={() => {
           setIsTxModalOpen(false)
           setEditingTransaction(null)

@@ -1,6 +1,7 @@
 import type { Category, TransactionType } from '../types/finance'
 import { inferFinanceCategoryId, type ParsedImportItem } from './importParser'
 import { callPluggyProxy } from './supabaseService'
+import { findOwnAccountPairs, looksLikeInternalTransfer } from '../logic/transfers'
 
 /** Conta bancária devolvida pela Edge Function pluggy-proxy (campos já filtrados). */
 export interface BankAccount {
@@ -110,6 +111,7 @@ export async function fetchBankTransactionsAsImport(
       status: t.status === 'PENDING' ? 'pending' : 'paid',
       isCreditCard: isCard || undefined,
       installment,
+      isTransfer: !isCard && looksLikeInternalTransfer(description) ? true : undefined,
     })
   }
 
@@ -141,6 +143,8 @@ export async function fetchAllCheckingAsImport(
       failedAccounts.push(account.name)
     }
   }
+  // Pix/TED que sai de uma conta e entra na outra no mesmo valor = entre contas próprias.
+  for (const i of findOwnAccountPairs(items)) items[i].isTransfer = true
   items.sort((a, b) => a.date.localeCompare(b.date))
   return { items, failedAccounts }
 }
