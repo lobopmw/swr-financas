@@ -6,8 +6,10 @@ import {
   FileText,
   Image as ImageIcon,
   KeyRound,
+  Landmark,
   LayoutDashboard,
   Loader2,
+  RefreshCw,
   Sparkles,
   UploadCloud,
   X,
@@ -19,6 +21,13 @@ import {
   refineCategoriesWithGemini,
   type StatementMeta,
 } from '../services/geminiService'
+import {
+  fetchBankAccounts,
+  fetchBankTransactionsAsImport,
+  isCreditCardAccount,
+  type BankAccount,
+  type BankConnection,
+} from '../services/bankSyncService'
 import {
   parseCsvContent,
   parseOfxContent,
@@ -50,6 +59,17 @@ interface SmartImportModalProps {
     updatePanelTotal: boolean,
     statementMeta: StatementMeta | null,
   ) => void
+}
+
+function monthRange(monthKey: string): { from: string; to: string } {
+  const [y, m] = monthKey.split('-').map(Number)
+  const last = new Date(y, m, 0).getDate()
+  return { from: `${monthKey}-01`, to: `${monthKey}-${String(last).padStart(2, '0')}` }
+}
+
+function formatShortDate(iso: string | null | undefined): string {
+  if (!iso) return ''
+  return iso.slice(0, 10).split('-').reverse().join('/')
 }
 
 function checkPossibleDuplicate(
@@ -91,13 +111,23 @@ export function SmartImportModal({
   const [sourceName, setSourceName] = useState('')
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([])
+  const [bankConnections, setBankConnections] = useState<BankConnection[]>([])
+  const [bankAccountId, setBankAccountId] = useState('')
+  const [bankFrom, setBankFrom] = useState('')
+  const [bankTo, setBankTo] = useState('')
+  const [bankLoading, setBankLoading] = useState(false)
 
   useEffect(() => {
     if (isOpen) {
       setDestination(defaultDestination)
       setUpdatePanelTotal(true)
+      const range = monthRange(monthKey)
+      setBankFrom(range.from)
+      setBankTo(range.to)
     }
-  }, [isOpen, defaultDestination])
+  }, [isOpen, defaultDestination, monthKey])
+
 
   if (!isOpen) return null
 
@@ -178,36 +208,107 @@ export function SmartImportModal({
         )
       }
 
-      const hasOpenSummary = Boolean(
-        destination === 'credit_card' && extractedMeta?.invoiceTotal,
-      )
-      if (parsed.length === 0 && !hasOpenSummary) {
-        throw new Error(
-          'Nenhum lançamento financeiro foi encontrado neste arquivo. Verifique se o documento contém valores e datas legíveis.',
-        )
-      }
-
-      const isOpenPreview = Boolean(destination === 'credit_card' && extractedMeta?.isOpenInvoice)
-      const reviewRows: ReviewRow[] = parsed.map((item) => {
-        const dup =
-          destination === 'credit_card'
-            ? existingCardItems.some(
-                (ex) =>
-                  ex.monthKey === monthKey &&
-                  Math.abs(ex.amount - item.amount) < 0.02 &&
-                  ex.date === item.date,
-              )
-            : checkPossibleDuplicate(item, existingTransactions)
-        return {
-          ...item,
-          isPossibleDuplicate: dup,
-          // Em print de fatura aberta, os poucos itens visíveis vêm desmarcados para importar só o resumo oficial por padrão
-          selected: isOpenPreview ? false : !dup,
-        }
-      })
-      setRows(reviewRows)
+      showParsedRows(parsed, extractedMeta)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao processar arquivo.')
+    } finally {
+      setLoading(false)
+      setLoadingMsg('')
+    }
+  }
+
+  /** Monta a tela de revisão (marca possíveis duplicados) para arquivo ou banco. */
+  function showParsedRows(
+    parsed: ParsedImportItem[],
+    extractedMeta: StatementMeta | null,
+    emptyMessage = 'Nenhum lançamento financeiro foi encontrado neste arquivo. Verifique se o documento contém valores e datas legíveis.',
+  ) {
+    const hasOpenSummary = Boolean(
+      destination === 'credit_card' && extractedMeta?.invoiceTotal,
+    )
+    if (parsed.length === 0 && !hasOpenSummary) {
+      throw new Error(emptyMessage)
+    }
+
+    const isOpenPreview = Boolean(destination === 'credit_card' && extractedMeta?.isOpenInvoice)
+    const reviewRows: ReviewRow[] = parsed.map((item) => {
+      const dup =
+        destination === 'credit_card'
+          ? existingCardItems.some(
+              (ex) =>
+                ex.monthKey === monthKey &&
+                Math.abs(ex.amount - item.amount) < 0.02 &&
+                ex.date === item.date,
+            )
+          : checkPossibleDuplicate(item, existingTransactions)
+      return {
+        ...item,
+        isPossibleDuplicate: dup,
+        // Em print de fatura aberta, os poucos itens visíveis vêm desmarcados para importar só o resumo oficial por padrão
+        selected: isOpenPreview ? false : !dup,
+      }
+    })
+    setRows(reviewRows)
+  }
+
+  /** Troca o destino e sugere a conta do tipo certo (cartão x conta corrente). */
+  function changeDestination(next: ImportDestination) {
+    setDestination(next)
+    const wantCard = next === 'credit_card'
+    const current = bankAccounts.find((a) => a.id === bankAccountId)
+    if (current && isCreditCardAccount(current) === wantCard) return
+    const match = bankAccounts.find((a) => isCreditCardAccount(a) === wantCard)
+    if (match) setBankAccountId(match.id)
+  }
+
+  async function handleLoadBankAccounts() {
+    setBankLoading(true)
+    setError('')
+    try {
+      const { items, accounts } = await fetchBankAccounts()
+      setBankConnections(items)
+      setBankAccounts(accounts)
+      if (accounts.length === 0) {
+        setError('Nenhuma conta encontrada nas conexões liberadas no Meu Pluggy.')
+        return
+      }
+      const wantCard = destination === 'credit_card'
+      setBankAccountId(
+        (accounts.find((a) => isCreditCardAccount(a) === wantCard) ?? accounts[0]).id,
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao buscar as contas do banco.')
+    } finally {
+      setBankLoading(false)
+    }
+  }
+
+  async function handleFetchBankTransactions() {
+    const account = bankAccounts.find((a) => a.id === bankAccountId)
+    if (!account) return
+    if (!bankFrom || !bankTo || bankFrom > bankTo) {
+      setError('Escolha um período válido.')
+      return
+    }
+    setLoading(true)
+    setError('')
+    setRows([])
+    setDetectedMeta(null)
+    setSourceName(`${account.name}${account.number ? ` (${account.number})` : ''} · Meu Pluggy`)
+    try {
+      setLoadingMsg('Buscando lançamentos no banco via Open Finance...')
+      let parsed = await fetchBankTransactionsAsImport(account, bankFrom, bankTo, categories)
+      if (parsed.length > 0 && hasApiKey) {
+        setLoadingMsg('Refinando categorias com Gemini IA...')
+        try {
+          parsed = await refineCategoriesWithGemini(parsed, categories)
+        } catch {
+          // Sem IA, fica a categoria automática por palavra-chave.
+        }
+      }
+      showParsedRows(parsed, null, 'Nenhum lançamento nesta conta para o período escolhido.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao buscar lançamentos do banco.')
     } finally {
       setLoading(false)
       setLoadingMsg('')
@@ -316,7 +417,7 @@ export function SmartImportModal({
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
               type="button"
-              onClick={() => setDestination('credit_card')}
+              onClick={() => changeDestination('credit_card')}
               className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
                 destination === 'credit_card'
                   ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/30'
@@ -338,7 +439,7 @@ export function SmartImportModal({
 
             <button
               type="button"
-              onClick={() => setDestination('monthly')}
+              onClick={() => changeDestination('monthly')}
               className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
                 destination === 'monthly'
                   ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/30'
@@ -387,6 +488,92 @@ export function SmartImportModal({
                 <KeyRound className="h-3.5 w-3.5" />
                 Configurações de IA
               </button>
+            </div>
+          )}
+
+          {/* Banco do Brasil via Meu Pluggy (Open Finance) */}
+          {hasApiKey && !hasExtractedResult && !loading && (
+            <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-50 to-yellow-50 p-4 dark:border-amber-500/30 dark:from-[#1a1608] dark:to-[#141005]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-yellow-400 text-blue-900">
+                    <Landmark className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">
+                      Puxar direto do Banco do Brasil (Open Finance)
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Via Meu Pluggy, gratuito para as suas próprias contas. Você revisa antes de importar.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLoadBankAccounts}
+                  disabled={bankLoading}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
+                >
+                  {bankLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  {bankAccounts.length > 0 ? 'Atualizar contas' : 'Conectar contas'}
+                </button>
+              </div>
+
+              {bankConnections.map((c) => {
+                const expired = c.status === 'LOGIN_ERROR' || c.status === 'OUTDATED'
+                return (
+                  <p
+                    key={c.id}
+                    className={`mt-2 text-[11px] ${expired ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'}`}
+                  >
+                    {c.connectorName}
+                    {c.lastUpdatedAt ? ` · dados atualizados em ${formatShortDate(c.lastUpdatedAt)}` : ''}
+                    {c.consentExpiresAt ? ` · autorização até ${formatShortDate(c.consentExpiresAt)}` : ''}
+                    {expired ? ' · autorização vencida ou com erro: renove no Meu Pluggy' : ''}
+                  </p>
+                )
+              })}
+
+              {bankAccounts.length > 0 && (
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12">
+                  <select
+                    value={bankAccountId}
+                    onChange={(e) => setBankAccountId(e.target.value)}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 sm:col-span-5 dark:border-slate-700 dark:bg-[#0d1424] dark:text-slate-200"
+                  >
+                    {bankAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {isCreditCardAccount(a) ? 'Cartão' : 'Conta'} · {a.name}
+                        {a.number ? ` (${a.number})` : ''} · {formatCurrency(a.balance)}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="date"
+                    value={bankFrom}
+                    onChange={(e) => setBankFrom(e.target.value)}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 sm:col-span-2 dark:border-slate-700 dark:bg-[#0d1424] dark:text-slate-200"
+                  />
+                  <input
+                    type="date"
+                    value={bankTo}
+                    onChange={(e) => setBankTo(e.target.value)}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 sm:col-span-2 dark:border-slate-700 dark:bg-[#0d1424] dark:text-slate-200"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleFetchBankTransactions}
+                    disabled={!bankAccountId}
+                    className="rounded-lg bg-yellow-400 px-3 py-1.5 text-xs font-bold text-blue-900 hover:bg-yellow-300 disabled:opacity-60 sm:col-span-3"
+                  >
+                    Buscar lançamentos
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

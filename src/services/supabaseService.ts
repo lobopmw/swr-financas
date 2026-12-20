@@ -810,3 +810,45 @@ export async function callGeminiProxy(body: Record<string, unknown>): Promise<Re
     throw new Error('Sem conexão com o servidor de IA no momento.')
   }
 }
+
+/**
+ * Chama a Edge Function pluggy-proxy (Meu Pluggy / Open Finance).
+ * As chaves da Pluggy ficam só no servidor; aqui vai apenas o token do usuário.
+ */
+export async function callPluggyProxy<T>(body: Record<string, unknown>): Promise<T> {
+  const stored = getStoredAuthSession()
+  if (!stored) {
+    throw new Error('Entre com sua conta para puxar os dados do banco.')
+  }
+  const fresh = await refreshAccessTokenIfNeeded(stored)
+  let resp: Response
+  try {
+    resp = await fetchWithTimeout(
+      `${SUPABASE_URL}/functions/v1/pluggy-proxy`,
+      {
+        method: 'POST',
+        headers: baseHeaders(fresh.accessToken),
+        body: JSON.stringify(body),
+      },
+      60000,
+      0,
+    )
+  } catch {
+    throw new Error('Sem conexão com o servidor no momento.')
+  }
+  if (!resp.ok) {
+    let detail = ''
+    try {
+      const data = await resp.json()
+      detail = typeof data?.error?.message === 'string' ? data.error.message : ''
+    } catch {
+      // ignore
+    }
+    if (resp.status === 401) throw new Error('Sessão expirada. Entre novamente.')
+    if (resp.status === 404 && !detail) {
+      throw new Error('A função pluggy-proxy ainda não foi publicada no Supabase.')
+    }
+    throw new Error(detail || `Erro HTTP ${resp.status} ao falar com o banco.`)
+  }
+  return (await resp.json()) as T
+}
