@@ -22,6 +22,7 @@ import {
   type StatementMeta,
 } from '../services/geminiService'
 import {
+  describeConnection,
   fetchBankAccounts,
   fetchBankTransactionsAsImport,
   isCreditCardAccount,
@@ -269,7 +270,11 @@ export function SmartImportModal({
       setBankConnections(items)
       setBankAccounts(accounts)
       if (accounts.length === 0) {
-        setError('Nenhuma conta encontrada nas conexões liberadas no Meu Pluggy.')
+        setError(
+          `Nenhuma conta encontrada nas conexões liberadas no Meu Pluggy. ${items
+            .map(describeConnection)
+            .join(' | ')}`,
+        )
         return
       }
       const wantCard = destination === 'credit_card'
