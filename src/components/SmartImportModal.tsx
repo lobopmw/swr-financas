@@ -161,6 +161,7 @@ export function SmartImportModal({
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState('')
   const [error, setError] = useState('')
+  const [infoMessage, setInfoMessage] = useState('')
   const [sourceName, setSourceName] = useState('')
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -223,6 +224,7 @@ export function SmartImportModal({
   async function processFile(file: File) {
     setLoading(true)
     setError('')
+    setInfoMessage('')
     setSourceName(file.name)
     setRows([])
     setDetectedMeta(null)
@@ -314,11 +316,14 @@ export function SmartImportModal({
       dest === 'credit_card' && extractedMeta?.invoiceTotal,
     )
     if (parsed.length === 0 && !hasOpenSummary) {
-      throw new Error(
-        skipped > 0
-          ? `Tudo em dia: os ${skipped} lançamentos deste período já foram importados antes.`
-          : emptyMessage,
-      )
+      if (skipped > 0) {
+        setRows([])
+        setInfoMessage(
+          `Dados atualizados no sistema! Todos os ${skipped} lançamentos deste período já estão sincronizados.`,
+        )
+        return
+      }
+      throw new Error(emptyMessage)
     }
 
     const isOpenPreview = Boolean(dest === 'credit_card' && extractedMeta?.isOpenInvoice)
@@ -373,6 +378,7 @@ export function SmartImportModal({
   async function handleSyncBank() {
     setLoading(true)
     setError('')
+    setInfoMessage('')
     setRows([])
     setDetectedMeta(null)
     setSyncMode(true)
@@ -433,6 +439,7 @@ export function SmartImportModal({
   /** Abre a revisão com a fila da sincronização automática (sem nova busca). */
   function showPendingBankItems(items: ParsedImportItem[]) {
     setError('')
+    setInfoMessage('')
     setRows([])
     setDetectedMeta(null)
     setSyncMode(true)
@@ -454,6 +461,7 @@ export function SmartImportModal({
   async function handleLoadBankAccounts() {
     setBankLoading(true)
     setError('')
+    setInfoMessage('')
     try {
       const { items, accounts } = await fetchBankAccounts()
       setBankConnections(items)
@@ -488,6 +496,7 @@ export function SmartImportModal({
     }
     setLoading(true)
     setError('')
+    setInfoMessage('')
     setRows([])
     setDetectedMeta(null)
     setSourceName(`${account.name}${account.number ? ` (${account.number})` : ''} · Meu Pluggy`)
@@ -604,6 +613,7 @@ export function SmartImportModal({
   function handleResetAndClose() {
     setRows([])
     setError('')
+    setInfoMessage('')
     setSourceName('')
     setSyncMode(false)
     setSkippedCount(0)
@@ -868,6 +878,13 @@ export function SmartImportModal({
                 {loadingMsg || 'Processando documento...'}
               </p>
               <p className="mt-1 text-xs text-slate-400">{sourceName}</p>
+            </div>
+          )}
+
+          {infoMessage && (
+            <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
+              <span>{infoMessage}</span>
             </div>
           )}
 
