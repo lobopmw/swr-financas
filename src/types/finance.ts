@@ -64,6 +64,8 @@ export interface CreditCardItem {
   date: string // YYYY-MM-DD da compra
   categoryId: string
   installment?: string
+  /** Liga as parcelas de uma mesma compra lançada à mão (ver logic/cardPurchase). */
+  purchaseId?: string
   /** Id da compra no banco (ex: "pluggy:<id>"). Evita importar a mesma compra duas vezes. */
   externalId?: string
   createdAt: string
