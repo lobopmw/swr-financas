@@ -1,8 +1,21 @@
 import { AlertTriangle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { Category, Goal, Transaction, TransactionStatus, TransactionType } from '../types/finance'
-import { fixedSeriesChanged } from '../logic/fixedSeries'
-import { defaultDateForMonth } from '../utils/format'
+import type {
+  Category,
+  CreditCardItem,
+  Goal,
+  Transaction,
+  TransactionStatus,
+  TransactionType,
+} from '../types/finance'
+import {
+  installmentConversionBlock,
+  MAX_PURCHASE_INSTALLMENTS,
+  splitInstallments,
+  type InstallmentPurchase,
+} from '../logic/cardPurchase'
+import { findFutureSeriesIds, fixedSeriesChanged } from '../logic/fixedSeries'
+import { defaultDateForMonth, formatCurrency, formatMonthLabel, shiftMonthKey } from '../utils/format'
 
 interface TransactionModalProps {
   isOpen: boolean
@@ -22,6 +35,17 @@ interface TransactionModalProps {
     editingId?: string,
     applyToFuture?: boolean,
   ) => void
+  transactions: Transaction[]
+  cardItems: CreditCardItem[]
+  /**
+   * Compra parcelada no cartão: vai para as faturas, no lugar dos lançamentos `replacedIds`.
+   * Devolve a mensagem de erro ou null quando lançou.
+   */
+  onSaveInstallments: (purchase: InstallmentPurchase, replacedIds: string[]) => string | null
+}
+
+function parseAmount(text: string): number {
+  return Number(text.replace(/\./g, '').replace(',', '.').trim())
 }
 
 export function TransactionModal({
@@ -33,6 +57,9 @@ export function TransactionModal({
   editingIsTransfer = false,
   onClose,
   onSave,
+  transactions,
+  cardItems,
+  onSaveInstallments,
 }: TransactionModalProps) {
   const [type, setType] = useState<TransactionType>('expense')
   const [amountInput, setAmountInput] = useState('')
@@ -44,6 +71,8 @@ export function TransactionModal({
   const [isFixed, setIsFixed] = useState(false)
   const [isCreditCard, setIsCreditCard] = useState(false)
   const [cardBrand, setCardBrand] = useState('VISA')
+  const [installments, setInstallments] = useState(1)
+  const [removeCopies, setRemoveCopies] = useState(true)
   const [goalId, setGoalId] = useState('')
   const [isTransfer, setIsTransfer] = useState(false)
   const [confirmGoalWithdrawal, setConfirmGoalWithdrawal] = useState(false)
@@ -85,6 +114,8 @@ export function TransactionModal({
       setConfirmGoalWithdrawal(false)
       setIsTransfer(false)
     }
+    setInstallments(1)
+    setRemoveCopies(true)
     setError('')
     setPendingSeries(null)
   }, [isOpen, editingTransaction, editingIsTransfer, monthKey, categories])
@@ -103,10 +134,31 @@ export function TransactionModal({
 
   if (!isOpen) return null
 
+  const isInstallmentPurchase = type === 'expense' && isCreditCard && installments > 1
+  const conversionBlock = editingTransaction
+    ? installmentConversionBlock(editingTransaction, cardItems)
+    : null
+  // Cópias do fixo nos próximos meses: parcelar sem tirá-las contaria a compra de novo todo mês.
+  const futureCopies =
+    isInstallmentPurchase && editingTransaction
+      ? findFutureSeriesIds(editingTransaction, transactions)
+      : []
+  const firstInvoiceMonth = budgetMonth || date.slice(0, 7)
+
+  function installmentsPreview(): string | null {
+    const amount = parseAmount(amountInput)
+    if (!Number.isFinite(amount) || amount <= 0 || !firstInvoiceMonth) return null
+    const parts = splitInstallments(amount, installments)
+    const values =
+      parts[0] === parts[1]
+        ? `${installments}x de ${formatCurrency(parts[0])}`
+        : `1ª de ${formatCurrency(parts[0])} e mais ${installments - 1}x de ${formatCurrency(parts[1])}`
+    return `${values}, de ${formatMonthLabel(firstInvoiceMonth)} a ${formatMonthLabel(shiftMonthKey(firstInvoiceMonth, installments - 1))}.`
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    const normalized = amountInput.replace(/\./g, '').replace(',', '.').trim()
-    const parsedAmount = Number(normalized)
+    const parsedAmount = parseAmount(amountInput)
 
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setError('Informe um valor maior que zero.')
@@ -118,6 +170,33 @@ export function TransactionModal({
     }
     if (!categoryId) {
       setError('Selecione uma categoria.')
+      return
+    }
+    if (isInstallmentPurchase) {
+      const replacedIds = editingTransaction
+        ? [editingTransaction.id, ...(removeCopies ? futureCopies : [])]
+        : []
+      const problem =
+        conversionBlock ??
+        (date
+          ? onSaveInstallments(
+              {
+                description: description.trim(),
+                amount: Math.round(parsedAmount * 100) / 100,
+                count: installments,
+                categoryId,
+                date,
+                firstMonth: firstInvoiceMonth,
+                cardBrand: cardBrand.trim() || 'VISA',
+              },
+              replacedIds,
+            )
+          : 'Informe a data de vencimento.')
+      if (problem) {
+        setError(problem)
+        return
+      }
+      onClose()
       return
     }
     const linkedGoal = type === 'expense' && goalId ? goals.find((g) => g.id === goalId) : undefined
@@ -323,10 +402,61 @@ export function TransactionModal({
                   className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold uppercase text-slate-800 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
               )}
+              {isCreditCard && (
+                <div className="w-full space-y-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
+                  <label className="flex items-center justify-between gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Parcelar esta compra
+                    <select
+                      value={installments}
+                      disabled={conversionBlock !== null}
+                      onChange={(e) => {
+                        setInstallments(Number(e.target.value))
+                        setPendingSeries(null)
+                        setError('')
+                      }}
+                      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    >
+                      <option value={1}>Não parcelar</option>
+                      {Array.from({ length: MAX_PURCHASE_INSTALLMENTS - 1 }, (_, i) => i + 2).map((n) => (
+                        <option key={n} value={n}>
+                          {n}x
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {conversionBlock && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{conversionBlock}</p>
+                  )}
+                  {isInstallmentPurchase && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {installmentsPreview() && (
+                        <strong className="block text-slate-700 dark:text-slate-200">
+                          {installmentsPreview()}
+                        </strong>
+                      )}
+                      O valor acima é o total da compra. Cada parcela entra na fatura do cartão do mês
+                      e soma no total dela.
+                    </p>
+                  )}
+                  {futureCopies.length > 0 && (
+                    <label className="flex cursor-pointer items-start gap-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={removeCopies}
+                        onChange={(e) => setRemoveCopies(e.target.checked)}
+                        className="mt-0.5 rounded"
+                      />
+                      Remover também {futureCopies.length}{' '}
+                      {futureCopies.length === 1 ? 'cópia pendente' : 'cópias pendentes'} deste fixo nos
+                      próximos meses
+                    </label>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
-          {type === 'expense' && goals.length > 0 && (
+          {type === 'expense' && !isInstallmentPurchase && goals.length > 0 && (
             <div className="space-y-2 rounded-xl border border-slate-200 px-3.5 py-2.5 dark:border-slate-800">
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Vincular retirada a uma meta (opcional)
@@ -378,55 +508,57 @@ export function TransactionModal({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-3 dark:bg-slate-800/60">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setStatus('pending')}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  status === 'pending'
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
-                }`}
+          {!isInstallmentPurchase && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-3 dark:bg-slate-800/60">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStatus('pending')}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    status === 'pending'
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
+                  }`}
+                >
+                  Pendente
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatus('paid')}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    status === 'paid'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
+                  }`}
+                >
+                  {type === 'income' ? 'Recebido' : 'Pago'}
+                </button>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={isFixed}
+                  onChange={(e) => setIsFixed(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                />
+                Fixo mensal (repete 12 meses)
+              </label>
+
+              <label
+                title="Aplicação/resgate, pagamento da fatura, crédito do 13º ou Pix entre suas contas: aparece na lista, mas não soma em ganhos e gastos."
+                className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300"
               >
-                Pendente
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatus('paid')}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  status === 'paid'
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
-                }`}
-              >
-                {type === 'income' ? 'Recebido' : 'Pago'}
-              </button>
+                <input
+                  type="checkbox"
+                  checked={isTransfer}
+                  onChange={(e) => setIsTransfer(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
+                />
+                Transferência (não soma nos totais)
+              </label>
             </div>
-
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-              <input
-                type="checkbox"
-                checked={isFixed}
-                onChange={(e) => setIsFixed(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
-              />
-              Fixo mensal (repete 12 meses)
-            </label>
-
-            <label
-              title="Aplicação/resgate, pagamento da fatura, crédito do 13º ou Pix entre suas contas: aparece na lista, mas não soma em ganhos e gastos."
-              className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              <input
-                type="checkbox"
-                checked={isTransfer}
-                onChange={(e) => setIsTransfer(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
-              />
-              Transferência (não soma nos totais)
-            </label>
-          </div>
+          )}
 
           {error && <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{error}</p>}
 
@@ -476,7 +608,11 @@ export function TransactionModal({
                 type="submit"
                 className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-700"
               >
-                {editingTransaction ? 'Salvar alterações' : 'Adicionar'}
+                {isInstallmentPurchase
+                  ? `Parcelar em ${installments}x`
+                  : editingTransaction
+                    ? 'Salvar alterações'
+                    : 'Adicionar'}
               </button>
             </div>
           )}

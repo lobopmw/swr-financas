@@ -41,6 +41,11 @@ import { setCategoryBudget } from './logic/budget'
 import { getTransferIds } from './logic/transfers'
 import { applyPlannedMatches, type PlannedMatchConfirm } from './logic/matchPlanned'
 import { applyToFutureSeries, findSeriesMonths } from './logic/fixedSeries'
+import {
+  addInstallmentPurchase,
+  removeInstallmentPurchase,
+  type InstallmentPurchase,
+} from './logic/cardPurchase'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { CategoryManagerModal } from './components/CategoryManagerModal'
 import { CreditCardSpotlight } from './components/CreditCardSpotlight'
@@ -917,6 +922,22 @@ export default function App() {
     setEditingTransaction(null)
   }
 
+  /** Devolve a mensagem de erro (o modal continua aberto) ou null quando lançou. */
+  function handleSaveInstallmentPurchase(
+    purchase: InstallmentPurchase,
+    replacedIds: string[],
+  ): string | null {
+    const result = addInstallmentPurchase(purchase, transactions, cardItems, replacedIds)
+    if (!result.ok) return result.error
+    setTransactions(result.transactions)
+    setCardItems(result.cardItems)
+    setEditingTransaction(null)
+    showToast(
+      `${purchase.description}: ${purchase.count} parcelas nas faturas de ${result.cardName}, de ${formatMonthLabel(purchase.firstMonth)} a ${formatMonthLabel(result.lastMonth)}.`,
+    )
+    return null
+  }
+
   function handleProjectAllFixedFor12Months() {
     const fixedInCurrentMonth = monthTransactions.filter((t) => t.isFixed && !t.isCreditCard)
     if (fixedInCurrentMonth.length === 0) {
@@ -1106,6 +1127,25 @@ export default function App() {
   }
 
   function handleDeleteCardItem(id: string) {
+    const purchaseId = cardItems.find((it) => it.id === id)?.purchaseId
+    if (purchaseId) {
+      const result = removeInstallmentPurchase(purchaseId, transactions, cardItems, cardSummaries)
+      if (result.removed === 0) {
+        showToast('As faturas desta compra já estão pagas. Nada foi removido.')
+        return
+      }
+      if (
+        !window.confirm(
+          `Esta compra é parcelada. Remover ${result.removed} parcela(s) das faturas ainda não pagas e descontar do total delas?`,
+        )
+      ) {
+        return
+      }
+      setTransactions(result.transactions)
+      setCardItems(result.cardItems)
+      showToast(`Compra parcelada removida (${result.removed} parcelas).`)
+      return
+    }
     setCardItems((prev) => prev.filter((it) => it.id !== id))
     showToast('Item removido da fatura.')
   }
@@ -2807,6 +2847,9 @@ export default function App() {
           setEditingTransaction(null)
         }}
         onSave={handleSaveTransaction}
+        transactions={transactions}
+        cardItems={cardItems}
+        onSaveInstallments={handleSaveInstallmentPurchase}
       />
 
       <PayTransactionModal
