@@ -80,8 +80,8 @@ html:not(.dark) .view-themed-main .bg-white {
   -webkit-backdrop-filter: blur(12px);
 }
 
-/* Fatura: letras, ícones e espaços crescem com a tela. Só redefine as medidas do
-   Tailwind dentro de .fatura-escala; as outras telas não mudam. */
+/* Fatura e saldo/limite do Painel: letras, ícones e espaços crescem com a tela. Só
+   redefine as medidas do Tailwind dentro de .fatura-escala; o resto não muda. */
 @media (min-width: 64rem) {
   .fatura-escala {
     --text-xs: 0.875rem;
