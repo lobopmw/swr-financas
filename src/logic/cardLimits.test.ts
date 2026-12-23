@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { cardLimitUsage, parseCardLimitsSnapshot, summarizeCardLimits } from './cardLimits.ts'
+import {
+  cardKey,
+  cardLimitUsage,
+  parseCardLimitsSnapshot,
+  parseHiddenCards,
+  splitHiddenCards,
+  summarizeCardLimits,
+} from './cardLimits.ts'
 
 const card = (id: string, creditLimit: unknown, availableCreditLimit: unknown, extra = {}) => ({
   id,
@@ -101,5 +108,28 @@ describe('parseCardLimitsSnapshot', () => {
   it('dado corrompido vira null', () => {
     for (const raw of [null, '', '{', 'null', '[]', '{"fetchedAt":1}'])
       assert.equal(parseCardLimitsSnapshot(raw), null)
+  })
+})
+
+describe('cartões ocultos', () => {
+  const { cards } = summarizeCardLimits([card('a', 5000, 100), card('b', 5000, 200)], 1)
+
+  it('oculta só o cartão escolhido e mantém o outro', () => {
+    const { visible, hidden } = splitHiddenCards(cards, [cardKey(cards[0])])
+    assert.deepEqual([visible.map((c) => c.id), hidden.map((c) => c.id)], [['b'], ['a']])
+  })
+  it('chave desconhecida não oculta nada', () => {
+    assert.equal(splitHiddenCards(cards, ['z']).visible.length, 2)
+  })
+  it('continua oculto se o id mudar ao reconectar o banco', () => {
+    const again = summarizeCardLimits([card('a', 5000, 100, { id: 'novo' })], 2).cards
+    assert.equal(splitHiddenCards(again, [cardKey(cards[0])]).hidden.length, 1)
+  })
+  it('sem o final do cartão, usa o id', () => {
+    assert.equal(cardKey({ id: 'a', name: 'X', lastDigits: '' }), 'a')
+  })
+  it('lista guardada corrompida vira vazia', () => {
+    for (const raw of [null, '', '{', '{}', 'null']) assert.deepEqual(parseHiddenCards(raw), [])
+    assert.deepEqual(parseHiddenCards('["a",1,null]'), ['a'])
   })
 })

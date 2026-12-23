@@ -8,6 +8,8 @@ interface CategoryBreakdownProps {
   categories: Category[]
   selectedCategoryId: string | null
   onSelectCategory: (categoryId: string | null) => void
+  /** Tela larga: gráfico à esquerda e lista à direita. */
+  sideBySide?: boolean
 }
 
 interface BreakdownItem {
@@ -72,6 +74,7 @@ export function CategoryBreakdown({
   categories,
   selectedCategoryId,
   onSelectCategory,
+  sideBySide = false,
 }: CategoryBreakdownProps) {
   const [hoveredCategoryId, setHoveredCategoryId] = useState<string | null>(null)
 
@@ -159,7 +162,13 @@ export function CategoryBreakdown({
           Nenhum gasto registrado neste mês ainda.
         </div>
       ) : (
-        <div className="space-y-5">
+        <div
+          className={
+            sideBySide
+              ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-10'
+              : 'space-y-5'
+          }
+        >
           {/* Gráfico Donut interativo grande */}
           <div className="flex justify-center py-1">
             <div className="relative h-60 w-60 sm:h-72 sm:w-72 2xl:h-80 2xl:w-80">
@@ -262,7 +271,7 @@ export function CategoryBreakdown({
           </div>
 
           {/* Lista sincronizada com o gráfico */}
-          <ul className="space-y-2">
+          <ul className={sideBySide ? 'grid gap-x-6 gap-y-1 xl:grid-cols-2' : 'space-y-2'}>
             {items.map((item) => {
               const isSelected = selectedCategoryId === item.category.id
               const isDimmed = selectedCategoryId !== null && !isSelected
