@@ -2244,17 +2244,26 @@ export default function App() {
         <main className="view-themed-main w-full flex-1 space-y-4 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3 sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8 lg:pb-5 2xl:px-10">
           {/* Hero Header Card (com paleta gradiente dinâmica por menu) */}
           <section
-            className={`hero-card rounded-2xl border p-5 shadow-xs backdrop-blur-xs transition-colors duration-300 ${activeView === 'card_statement' ? 'max-md:p-3 md:px-5 md:py-3' : 'sm:p-6'} ${VIEW_THEMES[activeView].heroCardClass}`}
+            className={`hero-card rounded-2xl border p-5 shadow-xs backdrop-blur-xs transition-colors duration-300 ${activeView === 'card_statement' ? 'fatura-escala max-md:p-3 md:px-5 md:py-3' : 'sm:p-6'} ${VIEW_THEMES[activeView].heroCardClass}`}
           >
-            <div className="flex flex-col gap-3 md:gap-5 xl:flex-row xl:items-center xl:justify-between">
+            {/* Na Fatura: título e controles na 1ª linha, pills na 2ª (a coluna da esquerda vira "contents") */}
+            <div
+              className={`flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between ${
+                activeView === 'card_statement' ? 'xl:flex-wrap xl:gap-x-5 xl:gap-y-2' : 'md:gap-5'
+              }`}
+            >
               <div
                 className={
                   activeView === 'card_statement'
-                    ? 'flex min-w-0 flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-6 md:gap-y-2'
+                    ? 'flex min-w-0 flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-6 md:gap-y-2 xl:contents'
                     : 'space-y-3'
                 }
               >
-                <div className="hidden items-center gap-3.5 md:flex">
+                <div
+                  className={`hidden items-center gap-3.5 md:flex ${
+                    activeView === 'card_statement' ? 'xl:min-w-0 xl:flex-1' : ''
+                  }`}
+                >
                   <div
                     className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 ${VIEW_THEMES[activeView].heroIconClass}`}
                   >
@@ -2300,7 +2309,11 @@ export default function App() {
                 </div>
 
                 {/* Pills de status (no celular: uma linha que desliza) */}
-                <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible [&>*]:shrink-0 [&>*]:whitespace-nowrap">
+                <div
+                  className={`-mx-1 flex items-center gap-2 overflow-x-auto px-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible [&>*]:shrink-0 [&>*]:whitespace-nowrap ${
+                    activeView === 'card_statement' ? 'xl:order-last xl:basis-full' : ''
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={handleManualSync}
@@ -2359,8 +2372,14 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Controles à direita do Hero */}
-              <div className="flex flex-wrap items-center gap-2.5">
+              {/* Controles à direita do Hero (na Fatura, sempre numa linha só no computador) */}
+              <div
+                className={`flex flex-wrap items-center gap-2.5 ${
+                  activeView === 'card_statement'
+                    ? 'whitespace-nowrap lg:shrink-0 lg:flex-nowrap lg:justify-end'
+                    : ''
+                }`}
+              >
                 {/* Seletor de mês */}
                 <div className="flex flex-1 items-center justify-between gap-1 rounded-xl border border-slate-200 bg-white/90 p-1 dark:border-slate-700/80 dark:bg-[#090f1d] md:flex-none md:justify-start">
                   <button

@@ -79,3 +79,35 @@ html:not(.dark) .view-themed-main .bg-white {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
+
+/* Fatura: letras, ícones e espaços crescem com a tela. Só redefine as medidas do
+   Tailwind dentro de .fatura-escala; as outras telas não mudam. */
+@media (min-width: 64rem) {
+  .fatura-escala {
+    --text-xs: 0.875rem;
+    --text-sm: 0.9375rem;
+    --text-xl: 1.5rem;
+    --text-2xl: 1.625rem;
+  }
+}
+@media (min-width: 80rem) {
+  .fatura-escala {
+    --text-sm: 1rem;
+    --text-base: 1.0625rem;
+    --text-lg: 1.25rem;
+    --text-xl: 1.625rem;
+    --text-2xl: 1.875rem;
+    --spacing: 0.265rem;
+  }
+}
+@media (min-width: 112.5rem) {
+  .fatura-escala {
+    --text-xs: 1rem;
+    --text-sm: 1.125rem;
+    --text-base: 1.1875rem;
+    --text-lg: 1.375rem;
+    --text-xl: 1.875rem;
+    --text-2xl: 2.25rem;
+    --spacing: 0.29rem;
+  }
+}

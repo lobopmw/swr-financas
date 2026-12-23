@@ -319,7 +319,7 @@ export function CreditCardStatementView({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="fatura-escala space-y-3">
       <CardLimitsPanel snapshot={cardLimits} monthKey={monthKey} />
 
       {/* Resumo da fatura: situação, ações e os quatro números num bloco só */}
@@ -332,13 +332,13 @@ export function CreditCardStatementView({
                 {cardName}
               </span>
               <span className="inline-flex flex-col items-center rounded-md bg-white px-2 py-0.5 shadow-xs ring-1 ring-blue-950/15">
-                <span className="text-[11px] font-black italic leading-none tracking-wider text-[#1A1F71]">
+                <span className="text-xs font-black italic leading-none tracking-wider text-[#1A1F71]">
                   {(cardTransaction?.cardBrand ?? cardSummary?.cardBrand ?? 'VISA').toUpperCase()}
                 </span>
                 <span className="mt-0.5 h-[2px] w-full rounded-full bg-[#F7B600]" />
               </span>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                   cardTransaction?.status === 'paid'
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : isOpenPreview
@@ -747,7 +747,7 @@ export function CreditCardStatementView({
                   {visibleItems.map(({ item, installmentInfo }) => (
                     <li
                       key={item.id}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 sm:flex-nowrap"
+                      className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 sm:flex-nowrap lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)_minmax(0,3fr)_minmax(8rem,auto)_auto]"
                     >
                       <div className="flex min-w-0 basis-full items-baseline gap-2 sm:flex-1 sm:basis-auto">
                         <p
@@ -785,7 +785,7 @@ export function CreditCardStatementView({
                         value={item.categoryId}
                         onChange={(e) => onUpdateCardItemCategory(item.id, e.target.value)}
                         aria-label={`Categoria de ${item.description}`}
-                        className="w-32 shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-slate-200 sm:w-44 sm:py-1"
+                        className="w-32 shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-[#070c18] dark:text-slate-200 sm:w-44 sm:py-1 lg:w-full lg:max-w-xs"
                       >
                         {expenseCategories.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -793,7 +793,7 @@ export function CreditCardStatementView({
                           </option>
                         ))}
                       </select>
-                      <span className="hidden w-28 shrink-0 text-right text-sm font-bold tabular-nums text-slate-900 dark:text-white sm:block">
+                      <span className="hidden min-w-28 shrink-0 text-right text-sm font-bold tabular-nums text-slate-900 dark:text-white sm:block">
                         {formatCurrency(item.amount)}
                       </span>
                       <button
@@ -838,7 +838,7 @@ export function CreditCardStatementView({
                   <CalendarClock className="h-4 w-4 text-violet-500" />
                   Parcelas futuras
                 </h3>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   Projeção a partir das parcelas de {formatMonthLabel(monthKey)}
                 </p>
               </div>
@@ -850,7 +850,7 @@ export function CreditCardStatementView({
             </div>
 
             {futureInstallments.finishingThisMonthCount > 0 && (
-              <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+              <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
                 Encerram agora:{' '}
                 <strong className="tabular-nums">
                   {formatCurrency(futureInstallments.finishingThisMonthTotal)}
@@ -874,11 +874,11 @@ export function CreditCardStatementView({
                           <span className="font-semibold text-slate-800 dark:text-slate-200">
                             {formatMonthLabel(m.monthKey)}
                           </span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
                             · {m.count} {m.count === 1 ? 'parc.' : 'parcs.'}
                           </span>
                           {m.finishingCount > 0 && (
-                            <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                               -{m.finishingCount}
                             </span>
                           )}
