@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { detectInstallment, projectFutureInstallments } from '../logic/installments'
+import type { CardLimitsSnapshot } from '../logic/cardLimits'
 import type { CardStatementSummary, Category, CreditCardItem, Transaction } from '../types/finance'
 import {
   defaultDateForMonth,
@@ -22,6 +23,7 @@ import {
   formatMonthLabel,
   formatShortDate,
 } from '../utils/format'
+import { CardLimitsPanel } from './CardLimitsPanel'
 import { CategoryBreakdown } from './CategoryBreakdown'
 
 type PurchaseFilter = 'all' | 'installments' | 'single'
@@ -32,6 +34,8 @@ interface CreditCardStatementViewProps {
   categories: Category[]
   cardTransaction: Transaction | null
   cardSummary?: CardStatementSummary | null
+  /** Limites vindos do banco (null: não mostra o bloco). */
+  cardLimits: CardLimitsSnapshot | null
   items: CreditCardItem[]
   otherMonthsWithCardItems: { monthKey: string; count: number }[]
   showAddForm: boolean
@@ -52,6 +56,7 @@ export function CreditCardStatementView({
   categories,
   cardTransaction,
   cardSummary,
+  cardLimits,
   items,
   otherMonthsWithCardItems,
   showAddForm,
@@ -263,6 +268,8 @@ export function CreditCardStatementView({
 
   return (
     <div className="space-y-5">
+      <CardLimitsPanel snapshot={cardLimits} monthKey={monthKey} />
+
       {/* Barra compacta do cartão + ações principais (Alternativa C — Cockpit) */}
       <section className="flex flex-col gap-3 rounded-2xl border border-sky-200/80 bg-white px-5 py-4 shadow-xs dark:border-sky-500/25 dark:bg-[#0d1424] xl:flex-row xl:items-center xl:justify-between">
         <div className="space-y-1.5">

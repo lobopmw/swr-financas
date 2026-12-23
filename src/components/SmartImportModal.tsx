@@ -72,7 +72,7 @@ interface SmartImportModalProps {
   pendingBankItems?: ParsedImportItem[] | null
   /** Ids do banco que passaram pela revisão (importados ou desmarcados): saem da fila. */
   onBankItemsReviewed?: (externalIds: string[]) => void
-  /** Contas que acabaram de vir do banco (o Painel usa o saldo da conta corrente). */
+  /** Contas que acabaram de vir do banco (saldo no Painel e limite na Fatura). */
   onBankAccountsLoaded?: (accounts: BankAccount[]) => void
   /** Data (YYYY-MM-DD) da última sincronização do banco neste aparelho. */
   bankLastSync: string | null
