@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  cardKey,
   cardLimitUsage,
   parseCardLimitsSnapshot,
-  parseHiddenCards,
-  splitHiddenCards,
+  pickLimitCards,
   summarizeCardLimits,
 } from './cardLimits.ts'
 
@@ -111,25 +109,28 @@ describe('parseCardLimitsSnapshot', () => {
   })
 })
 
-describe('cartões ocultos', () => {
-  const { cards } = summarizeCardLimits([card('a', 5000, 100), card('b', 5000, 200)], 1)
+describe('pickLimitCards', () => {
+  const pick = (...numbers: unknown[]) =>
+    pickLimitCards(
+      summarizeCardLimits(
+        numbers.map((number, i) => card(String(i), 5000, 100, { number })),
+        1,
+      ).cards,
+      '4321',
+    ).map((c) => c.id)
 
-  it('oculta só o cartão escolhido e mantém o outro', () => {
-    const { visible, hidden } = splitHiddenCards(cards, [cardKey(cards[0])])
-    assert.deepEqual([visible.map((c) => c.id), hidden.map((c) => c.id)], [['b'], ['a']])
+  it('mostra só o cartão com o final escolhido', () => {
+    assert.deepEqual(pick('1234', '4321'), ['1'])
   })
-  it('chave desconhecida não oculta nada', () => {
-    assert.equal(splitHiddenCards(cards, ['z']).visible.length, 2)
+  it('reconhece o número mascarado', () => {
+    assert.deepEqual(pick('**** **** **** 1234', 'XXXX.XXXX.XXXX.4321'), ['1'])
   })
-  it('continua oculto se o id mudar ao reconectar o banco', () => {
-    const again = summarizeCardLimits([card('a', 5000, 100, { id: 'novo' })], 2).cards
-    assert.equal(splitHiddenCards(again, [cardKey(cards[0])]).hidden.length, 1)
+  it('sem cartão com esse final, mostra todos', () => {
+    assert.deepEqual(pick('1234', '5678'), ['0', '1'])
   })
-  it('sem o final do cartão, usa o id', () => {
-    assert.equal(cardKey({ id: 'a', name: 'X', lastDigits: '' }), 'a')
-  })
-  it('lista guardada corrompida vira vazia', () => {
-    for (const raw of [null, '', '{', '{}', 'null']) assert.deepEqual(parseHiddenCards(raw), [])
-    assert.deepEqual(parseHiddenCards('["a",1,null]'), ['a'])
+  it('número ausente não casa nem quebra', () => {
+    assert.deepEqual(pick(null, undefined, '4321'), ['2'])
+    assert.deepEqual(pick(null, ''), ['0', '1'])
+    assert.deepEqual(pick(), [])
   })
 })

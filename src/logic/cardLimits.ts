@@ -132,32 +132,19 @@ export function parseCardLimitsSnapshot(raw: string | null): CardLimitsSnapshot 
 }
 
 /**
- * Identifica o cartão na lista de ocultos. Usa nome e final, que não mudam ao
- * reconectar o banco (o id muda); sem o final, usa o id.
+ * Final do cartão mostrado no bloco de limite. Trocou de cartão? Mude só aqui
+ * (e no mesmo arquivo do APK).
  */
-export function cardKey(card: Pick<CardLimit, 'id' | 'name' | 'lastDigits'>): string {
-  return card.lastDigits ? `${card.name}|${card.lastDigits}` : card.id || card.name
-}
+export const LIMIT_CARD_LAST_DIGITS = '0019'
 
-/** Separa os cartões que aparecem dos que a pessoa ocultou. */
-export function splitHiddenCards(
+/**
+ * Só o cartão escolhido. Se o banco não mandar nenhum com esse final (cartão
+ * trocado, por exemplo), mostra todos em vez de sumir com o bloco.
+ */
+export function pickLimitCards(
   cards: CardLimit[],
-  hiddenKeys: readonly string[],
-): { visible: CardLimit[]; hidden: CardLimit[] } {
-  const keys = new Set(hiddenKeys)
-  return {
-    visible: cards.filter((c) => !keys.has(cardKey(c))),
-    hidden: cards.filter((c) => keys.has(cardKey(c))),
-  }
-}
-
-/** Lê a lista de cartões ocultos com tolerância a dado corrompido. */
-export function parseHiddenCards(raw: string | null): string[] {
-  if (!raw) return []
-  try {
-    const data: unknown = JSON.parse(raw)
-    return Array.isArray(data) ? data.filter((k): k is string => typeof k === 'string') : []
-  } catch {
-    return []
-  }
+  lastDigits: string = LIMIT_CARD_LAST_DIGITS,
+): CardLimit[] {
+  const chosen = cards.filter((c) => c.lastDigits === lastDigits)
+  return chosen.length > 0 ? chosen : cards
 }

@@ -40,6 +40,8 @@ const CARD_LIMITS_KEY = 'swr_financas_bank_card_limits_v1'
 
 function loadCardLimits(): CardLimitsSnapshot | null {
   try {
+    // Escolha do antigo botão Ocultar, que não existe mais.
+    localStorage.removeItem('swr_financas_bank_hidden_cards_v1')
     return parseCardLimitsSnapshot(localStorage.getItem(CARD_LIMITS_KEY))
   } catch {
     return null

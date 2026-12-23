@@ -243,25 +243,25 @@ export function CategoryBreakdown({
                       className="mb-1 inline-block h-2.5 w-2.5 rounded-full"
                       style={{ backgroundColor: activeItem.category.color }}
                     />
-                    <span className="line-clamp-2 max-w-[120px] text-[11px] font-semibold leading-tight text-slate-600 dark:text-slate-300">
+                    <span className="line-clamp-2 max-w-[120px] text-xs font-semibold leading-tight text-slate-600 dark:text-slate-300">
                       {activeItem.category.name}
                     </span>
-                    <span className="mt-0.5 text-base font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-lg">
+                    <span className="mt-0.5 text-[16px] font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-[18px]">
                       {formatCurrency(activeItem.total)}
                     </span>
-                    <span className="mt-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    <span className="mt-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                       {activeItem.percentage.toFixed(1).replace('.', ',')}%
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Total gasto
                     </span>
-                    <span className="mt-1 text-lg font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-xl">
+                    <span className="mt-1 text-[18px] font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-[20px]">
                       {formatCurrency(totalExpenses)}
                     </span>
-                    <span className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                       {items.length} {items.length === 1 ? 'categoria' : 'categorias'}
                     </span>
                   </>
