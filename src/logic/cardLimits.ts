@@ -130,3 +130,34 @@ export function parseCardLimitsSnapshot(raw: string | null): CardLimitsSnapshot 
     return null
   }
 }
+
+/**
+ * Identifica o cartão na lista de ocultos. Usa nome e final, que não mudam ao
+ * reconectar o banco (o id muda); sem o final, usa o id.
+ */
+export function cardKey(card: Pick<CardLimit, 'id' | 'name' | 'lastDigits'>): string {
+  return card.lastDigits ? `${card.name}|${card.lastDigits}` : card.id || card.name
+}
+
+/** Separa os cartões que aparecem dos que a pessoa ocultou. */
+export function splitHiddenCards(
+  cards: CardLimit[],
+  hiddenKeys: readonly string[],
+): { visible: CardLimit[]; hidden: CardLimit[] } {
+  const keys = new Set(hiddenKeys)
+  return {
+    visible: cards.filter((c) => !keys.has(cardKey(c))),
+    hidden: cards.filter((c) => keys.has(cardKey(c))),
+  }
+}
+
+/** Lê a lista de cartões ocultos com tolerância a dado corrompido. */
+export function parseHiddenCards(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const data: unknown = JSON.parse(raw)
+    return Array.isArray(data) ? data.filter((k): k is string => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
