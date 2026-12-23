@@ -22,6 +22,11 @@ import {
   summarizeCheckingBalance,
   type BankBalanceSnapshot,
 } from '../logic/projectedBalance'
+import {
+  parseCardLimitsSnapshot,
+  summarizeCardLimits,
+  type CardLimitsSnapshot,
+} from '../logic/cardLimits'
 import type { Category, CategoryRule, CreditCardItem, Transaction } from '../types/finance'
 
 /** Só neste aparelho: não vai para a nuvem nem para o backup. */
@@ -29,6 +34,26 @@ const PENDING_KEY = 'swr_financas_bank_pending_v1'
 
 /** Saldo da conta corrente: também só neste aparelho. */
 const BALANCE_KEY = 'swr_financas_bank_balance_v1'
+
+/** Limites dos cartões: também só neste aparelho. */
+const CARD_LIMITS_KEY = 'swr_financas_bank_card_limits_v1'
+
+function loadCardLimits(): CardLimitsSnapshot | null {
+  try {
+    return parseCardLimitsSnapshot(localStorage.getItem(CARD_LIMITS_KEY))
+  } catch {
+    return null
+  }
+}
+
+function saveCardLimits(snap: CardLimitsSnapshot | null) {
+  try {
+    if (snap) localStorage.setItem(CARD_LIMITS_KEY, JSON.stringify(snap))
+    else localStorage.removeItem(CARD_LIMITS_KEY)
+  } catch {
+    // fica só em memória
+  }
+}
 
 function loadBalance(): BankBalanceSnapshot | null {
   try {
@@ -88,6 +113,7 @@ export function useBankAutoSync({
   const [state, setState] = useState(loadState)
   const [failed, setFailed] = useState(false)
   const [balance, setBalance] = useState(loadBalance)
+  const [cardLimits, setCardLimits] = useState(loadCardLimits)
   const stateRef = useRef(state)
   const runningRef = useRef(false)
 
@@ -123,11 +149,15 @@ export function useBankAutoSync({
     })
   }, [importedIds, update])
 
-  /** Guarda o saldo das contas correntes que acabaram de vir do banco. */
+  /** Guarda o saldo das contas correntes e os limites dos cartões que acabaram de vir do banco. */
   const recordAccounts = useCallback((accounts: BankAccount[]) => {
-    const snap = summarizeCheckingBalance(accounts, Date.now())
+    const fetchedAt = Date.now()
+    const snap = summarizeCheckingBalance(accounts, fetchedAt)
     saveBalance(snap)
     setBalance(snap)
+    const limits = summarizeCardLimits(accounts, fetchedAt)
+    saveCardLimits(limits)
+    setCardLimits(limits)
   }, [])
 
   const runSync = useCallback(async () => {
@@ -222,6 +252,8 @@ export function useBankAutoSync({
     failed: enabled && failed,
     /** Saldo das contas correntes (null se a função do servidor não devolver saldo). */
     balance: enabled ? balance : null,
+    /** Limite disponível e total de cada cartão (null se o banco não devolver nenhum). */
+    cardLimits: enabled ? cardLimits : null,
     recordAccounts,
     resolve,
     dismissAll,

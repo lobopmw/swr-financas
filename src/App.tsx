@@ -2570,6 +2570,7 @@ export default function App() {
                 [...creditCardsInMonth].sort((a, b) => b.amount - a.amount)[0] ?? null
               }
               cardSummary={cardSummaries.find((s) => s.monthKey === monthKey) ?? null}
+              cardLimits={bankAuto.cardLimits}
               items={monthCardItems}
               otherMonthsWithCardItems={otherMonthsWithCardItems}
               showAddForm={showCardAddForm}
