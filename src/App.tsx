@@ -29,6 +29,7 @@ import { AdminUsersModal } from './components/AdminUsersModal'
 import { usePendingUsers } from './hooks/usePendingUsers'
 import { useBankAutoSync } from './hooks/useBankAutoSync'
 import { BankPendingBanner } from './components/BankPendingBanner'
+import { CardLimitSummary } from './components/CardLimitSummary'
 import { CheckingBalanceCard } from './components/CheckingBalanceCard'
 import { AiAssistantDrawer, type AssistantUndoSnapshot } from './components/AiAssistantDrawer'
 import { AppsAndUpdatesView } from './components/AppsAndUpdatesView'
@@ -2490,7 +2491,14 @@ export default function App() {
           )}
 
           {activeView === 'dashboard' && (
-            <CheckingBalanceCard snapshot={bankAuto.balance} transactions={countedTransactions} />
+            // Saldo e limite lado a lado; se um dos dois não vier do banco, o outro ocupa a linha.
+            <div className="fatura-escala flex flex-col gap-4 empty:hidden xl:flex-row [&>*]:min-w-0 [&>*]:flex-1">
+              <CheckingBalanceCard snapshot={bankAuto.balance} transactions={countedTransactions} />
+              <CardLimitSummary
+                snapshot={bankAuto.cardLimits}
+                onOpenStatement={() => setActiveView('card_statement')}
+              />
+            </div>
           )}
 
           {activeView === 'dashboard' && (

@@ -44,8 +44,8 @@ export function CheckingBalanceCard({ snapshot, transactions }: CheckingBalanceC
       : `${snapshot.accounts.length} contas correntes`
 
   return (
-    <section className="overflow-hidden rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-50 via-white to-sky-50 p-5 shadow-sm sm:p-6 dark:border-emerald-400/25 dark:from-emerald-950/50 dark:via-[#0d1424] dark:to-sky-950/40">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <section className="@container flex flex-col overflow-hidden rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-50 via-white to-sky-50 p-5 shadow-sm sm:p-6 dark:border-emerald-400/25 dark:from-emerald-950/50 dark:via-[#0d1424] dark:to-sky-950/40">
+      <div className="flex flex-1 flex-col justify-between gap-4 @4xl:flex-row @4xl:items-start">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-sm shadow-emerald-500/30">
@@ -76,7 +76,7 @@ export function CheckingBalanceCard({ snapshot, transactions }: CheckingBalanceC
         </div>
 
         <div
-          className={`w-full rounded-2xl border px-4 py-3 sm:w-auto sm:min-w-[280px] ${
+          className={`rounded-2xl border px-4 py-3 @4xl:min-w-[280px] ${
             negativeEnd
               ? 'border-rose-400/50 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-950/40'
               : 'border-slate-200 bg-white/70 dark:border-slate-700/70 dark:bg-slate-900/40'
