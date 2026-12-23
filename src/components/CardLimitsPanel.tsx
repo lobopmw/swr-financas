@@ -92,10 +92,10 @@ function CardLimitRow({ card, onHide }: { card: CardLimit; onHide: () => void })
         ? 'from-amber-300 to-amber-500'
         : 'from-sky-400 to-blue-600'
 
-  // Celular: nome e Ocultar em cima, valores e barra embaixo. Computador: uma linha só.
+  // Celular: nome e Ocultar em cima, valores e barra embaixo. Tela larga: uma linha só.
   return (
-    <li className="flex flex-wrap items-center gap-x-6 gap-y-1 py-2 lg:flex-nowrap">
-      <p className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300 lg:w-64 lg:flex-none xl:w-80">
+    <li className="flex flex-wrap items-center gap-x-6 gap-y-1 py-2 2xl:flex-nowrap">
+      <p className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300 2xl:w-80 2xl:flex-none">
         {card.lastDigits && `Final ${card.lastDigits} · `}
         {card.name}
       </p>
@@ -103,12 +103,12 @@ function CardLimitRow({ card, onHide }: { card: CardLimit; onHide: () => void })
         type="button"
         onClick={onHide}
         aria-label={`Ocultar ${card.name}${card.lastDigits && ` final ${card.lastDigits}`}`}
-        className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10 lg:order-last lg:py-1"
+        className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10 2xl:order-last 2xl:py-1"
       >
         <EyeOff className="h-3.5 w-3.5" />
         Ocultar
       </button>
-      <div className="flex w-full flex-wrap items-baseline gap-x-5 gap-y-1 lg:w-auto lg:shrink-0 lg:flex-nowrap">
+      <div className="flex w-full flex-wrap items-baseline gap-x-5 gap-y-1 2xl:w-auto 2xl:shrink-0 2xl:flex-nowrap">
         {card.available !== null && (
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Disponível{' '}
@@ -133,7 +133,7 @@ function CardLimitRow({ card, onHide }: { card: CardLimit; onHide: () => void })
         )}
       </div>
       {usage && (
-        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 lg:min-w-0 lg:flex-1 lg:flex-nowrap">
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 2xl:min-w-0 2xl:flex-1 2xl:flex-nowrap">
           <div
             role="progressbar"
             aria-label={`Limite usado: ${card.name}`}

@@ -446,7 +446,7 @@ export function CreditCardStatementView({
             type="button"
             onClick={() => togglePurchaseFilter('single')}
             aria-pressed={purchaseFilter === 'single'}
-            className={`rounded-xl border px-3 py-2 text-left transition ${
+            className={`flex flex-col items-start rounded-xl border px-3 py-2 text-left transition ${
               purchaseFilter === 'single'
                 ? 'border-emerald-400 bg-emerald-500/15 ring-1 ring-emerald-400/40'
                 : 'border-slate-200 hover:border-emerald-400/60 dark:border-emerald-500/25'
@@ -468,7 +468,7 @@ export function CreditCardStatementView({
             type="button"
             onClick={() => togglePurchaseFilter('installments')}
             aria-pressed={purchaseFilter === 'installments'}
-            className={`rounded-xl border px-3 py-2 text-left transition ${
+            className={`flex flex-col items-start rounded-xl border px-3 py-2 text-left transition ${
               purchaseFilter === 'installments'
                 ? 'border-violet-400 bg-violet-500/15 ring-1 ring-violet-400/40'
                 : 'border-slate-200 hover:border-violet-400/60 dark:border-violet-500/25'
