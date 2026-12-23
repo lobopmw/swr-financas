@@ -34,7 +34,10 @@ export interface CardLimit {
 }
 
 export interface CardLimitsSnapshot {
+  /** Cartões com pelo menos um dos dois valores (pode ser vazio). */
   cards: CardLimit[]
+  /** Quantos cartões o banco devolveu, com ou sem limite. */
+  found: number
   /** Quando o app buscou os limites (ms). */
   fetchedAt: number
 }
@@ -60,15 +63,18 @@ export function isLimitCard(a: LimitAccountLike): boolean {
 
 /**
  * Limites dos cartões que o banco devolveu. Cartão sem nenhum dos dois valores
- * fica de fora; devolve null quando não sobra nenhum.
+ * fica fora de `cards`, mas conta em `found`: assim a tela explica por que não há
+ * limite, e o app sabe que já perguntou ao banco.
  */
 export function summarizeCardLimits(
   accounts: LimitAccountLike[],
   fetchedAt: number,
-): CardLimitsSnapshot | null {
+): CardLimitsSnapshot {
   const cards: CardLimit[] = []
+  let found = 0
   for (const a of accounts) {
     if (!isLimitCard(a)) continue
+    found++
     const total = toAmount(a.creditLimit)
     const available = toAmount(a.availableCreditLimit)
     if (total === null && available === null) continue
@@ -82,7 +88,7 @@ export function summarizeCardLimits(
       available,
     })
   }
-  return cards.length > 0 ? { cards, fetchedAt } : null
+  return { cards, found, fetchedAt }
 }
 
 /**
@@ -118,7 +124,8 @@ export function parseCardLimitsSnapshot(raw: string | null): CardLimitsSnapshot 
         available,
       })
     }
-    return cards.length > 0 ? { cards, fetchedAt: data.fetchedAt } : null
+    const found = typeof data.found === 'number' ? Math.max(data.found, cards.length) : cards.length
+    return { cards, found, fetchedAt: data.fetchedAt }
   } catch {
     return null
   }

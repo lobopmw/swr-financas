@@ -39,13 +39,21 @@ export function CardLimitsPanel({ snapshot, monthKey }: CardLimitsPanelProps) {
         </span>
       </div>
 
-      {monthKey !== currentMonthKey(new Date(now)) && (
+      {snapshot.cards.length === 0 && (
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+          {snapshot.found > 0
+            ? 'O banco enviou o cartão, mas sem o valor do limite.'
+            : 'O banco não enviou nenhum cartão nesta conexão.'}
+        </p>
+      )}
+
+      {snapshot.cards.length > 0 && monthKey !== currentMonthKey(new Date(now)) && (
         <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
           Este é o limite atual no banco, não o de {formatMonthLabel(monthKey)}.
         </p>
       )}
 
-      <ul className="mt-4 space-y-4">
+      <ul className="mt-4 space-y-4 empty:hidden">
         {snapshot.cards.map((card, index) => (
           <CardLimitRow key={card.id || index} card={card} />
         ))}

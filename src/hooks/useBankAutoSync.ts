@@ -116,6 +116,9 @@ export function useBankAutoSync({
   const [cardLimits, setCardLimits] = useState(loadCardLimits)
   const stateRef = useRef(state)
   const runningRef = useRef(false)
+  // Aparelho que ainda não perguntou os limites (acabou de atualizar o app): a
+  // primeira busca não espera o intervalo mínimo. Uma vez só por abertura.
+  const limitsMissingRef = useRef(cardLimits === null)
 
   const importedIds = useMemo(() => {
     const ids = new Set<string>()
@@ -162,7 +165,8 @@ export function useBankAutoSync({
 
   const runSync = useCallback(async () => {
     if (runningRef.current) return
-    if (!shouldAutoSync(stateRef.current.lastAttemptAt, Date.now())) return
+    if (!limitsMissingRef.current && !shouldAutoSync(stateRef.current.lastAttemptAt, Date.now())) return
+    limitsMissingRef.current = false
     runningRef.current = true
     update((prev) => ({ ...prev, lastAttemptAt: Date.now() }))
     try {
@@ -252,7 +256,7 @@ export function useBankAutoSync({
     failed: enabled && failed,
     /** Saldo das contas correntes (null se a função do servidor não devolver saldo). */
     balance: enabled ? balance : null,
-    /** Limite disponível e total de cada cartão (null se o banco não devolver nenhum). */
+    /** Limite disponível e total de cada cartão (null se ainda não buscou). */
     cardLimits: enabled ? cardLimits : null,
     recordAccounts,
     resolve,
