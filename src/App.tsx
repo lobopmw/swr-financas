@@ -2244,10 +2244,16 @@ export default function App() {
         <main className="view-themed-main w-full flex-1 space-y-4 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3 sm:space-y-5 sm:px-6 sm:pt-5 lg:px-8 lg:pb-5 2xl:px-10">
           {/* Hero Header Card (com paleta gradiente dinâmica por menu) */}
           <section
-            className={`hero-card rounded-2xl border p-5 shadow-xs backdrop-blur-xs transition-colors duration-300 sm:p-6 ${VIEW_THEMES[activeView].heroCardClass}`}
+            className={`hero-card rounded-2xl border p-5 shadow-xs backdrop-blur-xs transition-colors duration-300 ${activeView === 'card_statement' ? 'max-md:p-3 md:px-5 md:py-3' : 'sm:p-6'} ${VIEW_THEMES[activeView].heroCardClass}`}
           >
             <div className="flex flex-col gap-3 md:gap-5 xl:flex-row xl:items-center xl:justify-between">
-              <div className="space-y-3">
+              <div
+                className={
+                  activeView === 'card_statement'
+                    ? 'flex min-w-0 flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-6 md:gap-y-2'
+                    : 'space-y-3'
+                }
+              >
                 <div className="hidden items-center gap-3.5 md:flex">
                   <div
                     className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 ${VIEW_THEMES[activeView].heroIconClass}`}
@@ -2273,7 +2279,11 @@ export default function App() {
                     )}
                   </div>
                   <div>
-                    <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    <h1
+                      className={`font-extrabold tracking-tight text-slate-900 dark:text-white ${
+                        activeView === 'card_statement' ? 'text-xl' : 'text-2xl sm:text-3xl'
+                      }`}
+                    >
                       {VIEW_THEMES[activeView].title}
                     </h1>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
