@@ -23,7 +23,7 @@ export function formatUpdatedAgo(fetchedAt: number, now: number): string {
 
 /** Explicação curta, ao lado dos valores que vêm do banco. */
 export const BANK_DELAY_NOTE =
-  'O banco é lido 1 vez por dia: o que você usou depois disso ainda não aparece aqui.'
+  'Compras e pagamentos feitos depois dessa atualização ainda não aparecem aqui.'
 
 /** Marca em cada conta a hora em que a conexão dela leu o banco. */
 export function withBankUpdatedAt<A extends { itemId: string }>(
@@ -48,12 +48,30 @@ export function bankUpdatedAtField(v: unknown): { bankUpdatedAt?: number } {
   return typeof v === 'number' && Number.isFinite(v) ? { bankUpdatedAt: v } : {}
 }
 
-/** "dados do banco de há 14 h" ou, se a hora não veio, "consultado há 5 min". */
+/** Intervalo entre as leituras do banco no Meu Pluggy. */
+export const BANK_READ_INTERVAL_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Previsão da próxima leitura do banco: última + 24 h. É estimativa (o Meu
+ * Pluggy não informa a hora marcada), por isso "cerca de". Passou um dia inteiro
+ * do previsto: a conexão provavelmente parou.
+ */
+export function describeNextBankRead(bankUpdatedAt: number, now: number): string {
+  const left = bankUpdatedAt + BANK_READ_INTERVAL_MS - now
+  if (left <= -BANK_READ_INTERVAL_MS) return 'atualização atrasada, confira a conexão no Meu Pluggy'
+  if (left <= 0) return 'próxima atualização a qualquer momento'
+  const min = Math.min(Math.ceil(left / 60000), 24 * 60)
+  return `próxima em cerca de ${min < 60 ? `${min} min` : `${Math.round(min / 60)} h`}`
+}
+
+/**
+ * "dados do banco atualizados há 14 h · próxima em cerca de 10 h" ou, se a hora
+ * da leitura não veio, "consultado há 5 min".
+ */
 export function describeBankFreshness(
   snap: { fetchedAt: number; bankUpdatedAt?: number },
   now: number,
 ): string {
   if (snap.bankUpdatedAt === undefined) return `consultado ${formatUpdatedAgo(snap.fetchedAt, now)}`
-  const ago = formatUpdatedAgo(snap.bankUpdatedAt, now)
-  return ago === 'agora mesmo' ? 'dados do banco de agora' : `dados do banco de ${ago}`
+  return `dados do banco atualizados ${formatUpdatedAgo(snap.bankUpdatedAt, now)} · ${describeNextBankRead(snap.bankUpdatedAt, now)}`
 }

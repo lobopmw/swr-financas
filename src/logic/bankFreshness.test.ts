@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   describeBankFreshness,
+  describeNextBankRead,
   formatUpdatedAgo,
   oldestBankUpdate,
   withBankUpdatedAt,
@@ -37,7 +38,7 @@ describe('hora dos dados do banco', () => {
     for (const snap of [summarizeCardLimits(accounts, NOW), summarizeCheckingBalance(accounts, NOW)]) {
       assert.ok(snap)
       assert.equal(snap.bankUpdatedAt, Date.parse(READ))
-      assert.equal(describeBankFreshness(snap, NOW), 'dados do banco de há 14 h')
+      assert.equal(describeBankFreshness(snap, NOW), 'dados do banco atualizados há 14 h · próxima em cerca de 10 h')
     }
   })
 
@@ -57,5 +58,19 @@ describe('hora dos dados do banco', () => {
     assert.equal(oldestBankUpdate([{ bankUpdatedAt: later }, { bankUpdatedAt: READ }]), Date.parse(READ))
     assert.equal(oldestBankUpdate([{ bankUpdatedAt: READ }, { bankUpdatedAt: null }]), undefined)
     assert.equal(oldestBankUpdate([]), undefined)
+  })
+})
+
+describe('describeNextBankRead', () => {
+  const at = (hoursAgo: number) => describeNextBankRead(NOW - hoursAgo * H, NOW)
+  it('conta o que falta para completar 24 h', () => {
+    assert.equal(at(0), 'próxima em cerca de 24 h')
+    assert.equal(at(-1), 'próxima em cerca de 24 h') // relógio do aparelho atrasado
+    assert.equal(at(23.5), 'próxima em cerca de 30 min')
+  })
+  it('passou da hora: a qualquer momento; um dia depois, avisa', () => {
+    assert.equal(at(24), 'próxima atualização a qualquer momento')
+    assert.equal(at(47), 'próxima atualização a qualquer momento')
+    assert.equal(at(48), 'atualização atrasada, confira a conexão no Meu Pluggy')
   })
 })
