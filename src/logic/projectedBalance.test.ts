@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  formatUpdatedAgo,
   isCheckingAccount,
   parseBalanceSnapshot,
   projectMonthEnd,
@@ -108,17 +107,6 @@ describe('projectMonthEnd', () => {
     )
     assert.equal(p.payable, 180)
     assert.equal(p.projected, -80)
-  })
-})
-
-describe('formatUpdatedAgo', () => {
-  it('formata o tempo desde a busca', () => {
-    const now = 10 * 24 * 3600 * 1000
-    assert.equal(formatUpdatedAgo(now - 20_000, now), 'agora mesmo')
-    assert.equal(formatUpdatedAgo(now - 5 * 60_000, now), 'há 5 min')
-    assert.equal(formatUpdatedAgo(now - 3 * 3600_000, now), 'há 3 h')
-    assert.equal(formatUpdatedAgo(now - 26 * 3600_000, now), 'há 1 dia')
-    assert.equal(formatUpdatedAgo(now + 60_000, now), 'agora mesmo')
   })
 })
 

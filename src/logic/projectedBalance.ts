@@ -12,6 +12,8 @@
  * Lógica pura, idêntica no web e no APK.
  */
 
+import { bankUpdatedAtField, oldestBankUpdate } from './bankFreshness.ts'
+
 export interface BalanceAccountLike {
   id?: string
   type?: string
@@ -20,6 +22,7 @@ export interface BalanceAccountLike {
   number?: string
   balance?: unknown
   currencyCode?: string
+  bankUpdatedAt?: string | null
 }
 
 export interface CheckingBalanceAccount {
@@ -35,6 +38,8 @@ export interface BankBalanceSnapshot {
   accounts: CheckingBalanceAccount[]
   /** Quando o app buscou o saldo (ms). */
   fetchedAt: number
+  /** Quando a conexão leu o banco pela última vez (ms). Ausente: não informado. */
+  bankUpdatedAt?: number
 }
 
 export interface ProjectableTransaction {
@@ -80,9 +85,11 @@ export function summarizeCheckingBalance(
   fetchedAt: number,
 ): BankBalanceSnapshot | null {
   const out: CheckingBalanceAccount[] = []
+  const used: BalanceAccountLike[] = []
   for (const a of accounts) {
     if (!isCheckingAccount(a)) continue
     if (typeof a.balance !== 'number' || !Number.isFinite(a.balance)) continue
+    used.push(a)
     out.push({
       id: String(a.id ?? ''),
       name: String(a.name || 'Conta corrente'),
@@ -95,6 +102,7 @@ export function summarizeCheckingBalance(
     total: round2(out.reduce((s, a) => s + a.balance, 0)),
     accounts: out,
     fetchedAt,
+    ...bankUpdatedAtField(oldestBankUpdate(used)),
   }
 }
 
@@ -149,18 +157,6 @@ export function projectMonthEnd(
   }
 }
 
-/** "agora mesmo", "há 5 min", "há 2 h", "há 3 dias". */
-export function formatUpdatedAgo(fetchedAt: number, now: number): string {
-  const diff = Math.max(0, now - fetchedAt)
-  const min = Math.floor(diff / 60000)
-  if (min < 1) return 'agora mesmo'
-  if (min < 60) return `há ${min} min`
-  const h = Math.floor(min / 60)
-  if (h < 24) return `há ${h} h`
-  const d = Math.floor(h / 24)
-  return d === 1 ? 'há 1 dia' : `há ${d} dias`
-}
-
 /** Lê o saldo guardado com tolerância a dado velho/corrompido. */
 export function parseBalanceSnapshot(raw: string | null): BankBalanceSnapshot | null {
   if (!raw) return null
@@ -187,6 +183,7 @@ export function parseBalanceSnapshot(raw: string | null): BankBalanceSnapshot | 
         balance: a.balance,
       })),
       fetchedAt: data.fetchedAt,
+      ...bankUpdatedAtField(data.bankUpdatedAt),
     }
   } catch {
     return null

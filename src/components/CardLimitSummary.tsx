@@ -6,7 +6,7 @@ import {
   type CardLimit,
   type CardLimitsSnapshot,
 } from '../logic/cardLimits'
-import { formatUpdatedAgo } from '../logic/projectedBalance'
+import { BANK_DELAY_NOTE, describeBankFreshness } from '../logic/bankFreshness'
 import { formatCurrency } from '../utils/format'
 
 interface CardLimitSummaryProps {
@@ -49,7 +49,7 @@ export function CardLimitSummary({ snapshot, onOpenStatement }: CardLimitSummary
         <CardLimitBlock
           key={card.id || index}
           card={card}
-          updated={formatUpdatedAgo(snapshot.fetchedAt, now)}
+          updated={describeBankFreshness(snapshot, now)}
         />
       ))}
     </section>
@@ -84,8 +84,10 @@ function CardLimitBlock({ card, updated }: { card: CardLimit; updated: string })
           </p>
         )}
         <p className="mt-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-          {card.available !== null && 'Disponível agora · '}atualizado {updated}
+          {card.available !== null && 'Disponível · '}
+          {updated}
         </p>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{BANK_DELAY_NOTE}</p>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
           {card.lastDigits && `Final ${card.lastDigits} · `}
           {card.name}

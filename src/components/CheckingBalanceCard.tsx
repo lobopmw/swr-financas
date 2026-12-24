@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Landmark, TrendingDown, TrendingUp } from 'lucide-react'
 import { formatCurrency, formatMonthLabel } from '../utils/format'
+import { describeBankFreshness } from '../logic/bankFreshness'
 import {
-  formatUpdatedAgo,
   projectMonthEnd,
   type BankBalanceSnapshot,
   type ProjectableTransaction,
@@ -61,7 +61,7 @@ export function CheckingBalanceCard({ snapshot, transactions }: CheckingBalanceC
             {formatCurrency(snapshot.total)}
           </p>
           <p className="mt-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            {accountLabel} · atualizado {formatUpdatedAgo(snapshot.fetchedAt, now)}
+            {accountLabel} · {describeBankFreshness(snapshot, now)}
           </p>
           {snapshot.accounts.length > 1 && (
             <ul className="mt-2 space-y-0.5 text-xs text-slate-500 dark:text-slate-400">

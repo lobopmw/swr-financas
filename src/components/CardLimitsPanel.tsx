@@ -6,7 +6,7 @@ import {
   type CardLimit,
   type CardLimitsSnapshot,
 } from '../logic/cardLimits'
-import { formatUpdatedAgo } from '../logic/projectedBalance'
+import { BANK_DELAY_NOTE, describeBankFreshness } from '../logic/bankFreshness'
 import { formatCurrency, formatMonthLabel } from '../utils/format'
 
 interface CardLimitsPanelProps {
@@ -37,10 +37,10 @@ export function CardLimitsPanel({ snapshot, monthKey }: CardLimitsPanelProps) {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
           <Gauge className="h-4 w-4 text-sky-500" />
-          {visible.length > 1 ? 'Limite dos cartões agora' : 'Limite do cartão agora'}
+          {visible.length > 1 ? 'Limite dos cartões' : 'Limite do cartão'}
         </h2>
         <span className="text-xs text-slate-500 dark:text-slate-400">
-          atualizado {formatUpdatedAgo(snapshot.fetchedAt, now)}
+          {describeBankFreshness(snapshot, now)}
         </span>
       </div>
 
@@ -54,8 +54,12 @@ export function CardLimitsPanel({ snapshot, monthKey }: CardLimitsPanelProps) {
 
       {visible.length > 0 && monthKey !== currentMonthKey(new Date(now)) && (
         <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-          Este é o limite atual no banco, não o de {formatMonthLabel(monthKey)}.
+          Este é o último limite lido no banco, não o de {formatMonthLabel(monthKey)}.
         </p>
+      )}
+
+      {visible.length > 0 && (
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{BANK_DELAY_NOTE}</p>
       )}
 
       <ul className="mt-1.5 divide-y divide-slate-200/70 empty:hidden dark:divide-white/10">

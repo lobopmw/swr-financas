@@ -1,6 +1,7 @@
 import type { Category, TransactionType } from '../types/finance'
 import { inferFinanceCategoryId, type ParsedImportItem } from './importParser'
 import { callPluggyProxy } from './supabaseService'
+import { withBankUpdatedAt } from '../logic/bankFreshness'
 import { findOwnAccountPairs, looksLikeInternalTransfer } from '../logic/transfers'
 
 /** Conta bancária devolvida pela Edge Function pluggy-proxy (campos já filtrados). */
@@ -17,6 +18,8 @@ export interface BankAccount {
   availableCreditLimit?: number | null
   balanceDueDate?: string | null
   brand?: string | null
+  /** Quando a conexão leu o banco pela última vez (preenchido no app). */
+  bankUpdatedAt?: string | null
 }
 
 export interface BankConnection {
@@ -60,7 +63,10 @@ export async function fetchBankAccounts(): Promise<{
   items: BankConnection[]
   accounts: BankAccount[]
 }> {
-  return callPluggyProxy({ action: 'accounts' })
+  const data = await callPluggyProxy<{ items: BankConnection[]; accounts: BankAccount[] }>({
+    action: 'accounts',
+  })
+  return { ...data, accounts: withBankUpdatedAt(data.accounts ?? [], data.items ?? []) }
 }
 
 export function isCreditCardAccount(account: BankAccount): boolean {
