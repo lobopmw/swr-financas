@@ -11,6 +11,8 @@
  * (swr-financas-mobile): ao mudar um, copie para o outro.
  */
 
+import { bankUpdatedAtField, oldestBankUpdate } from './bankFreshness.ts'
+
 export interface LimitAccountLike {
   id?: string
   type?: string
@@ -20,6 +22,7 @@ export interface LimitAccountLike {
   currencyCode?: string
   creditLimit?: unknown
   availableCreditLimit?: unknown
+  bankUpdatedAt?: string | null
 }
 
 export interface CardLimit {
@@ -40,6 +43,8 @@ export interface CardLimitsSnapshot {
   found: number
   /** Quando o app buscou os limites (ms). */
   fetchedAt: number
+  /** Quando a conexão leu o banco pela última vez (ms). Ausente: não informado. */
+  bankUpdatedAt?: number
 }
 
 export interface CardLimitUsage {
@@ -88,7 +93,12 @@ export function summarizeCardLimits(
       available,
     })
   }
-  return { cards, found, fetchedAt }
+  return {
+    cards,
+    found,
+    fetchedAt,
+    ...bankUpdatedAtField(oldestBankUpdate(accounts.filter(isLimitCard))),
+  }
 }
 
 /**
@@ -125,7 +135,12 @@ export function parseCardLimitsSnapshot(raw: string | null): CardLimitsSnapshot 
       })
     }
     const found = typeof data.found === 'number' ? Math.max(data.found, cards.length) : cards.length
-    return { cards, found, fetchedAt: data.fetchedAt }
+    return {
+      cards,
+      found,
+      fetchedAt: data.fetchedAt,
+      ...bankUpdatedAtField(data.bankUpdatedAt),
+    }
   } catch {
     return null
   }
